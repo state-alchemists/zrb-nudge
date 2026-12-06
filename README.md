@@ -21,7 +21,8 @@ export ZRB_INIT_SCRIPTS="$ZRB_INIT_SCRIPTS:/…/site-packages/zrb_nudge/zrb_init
 ```
 
 Open a new shell afterwards. `zrb-nudge uninstall` takes that line out again and
-leaves the rest of the file alone.
+leaves the rest of the file alone. The variable follows zrb's prefix (`ZRB` by
+default), so a white-labeled zrb gets its own name.
 
 ## Using it
 
@@ -35,7 +36,7 @@ It answers with `AddSchedule` or `RemoveSchedule`. You can also write the file
 yourself — the tools read exactly what they wrote:
 
 ```sh
-zrb-nudge show     # the file, the schedules in it, and what has been said today
+zrb-nudge show     # the file, the schedules in it, and when each last spoke
 ```
 
 ## The file
@@ -77,20 +78,28 @@ zrb reads its own names.
 
 | Setting | Default | Read by | What it does |
 | --- | --- | --- | --- |
-| `ZRB_NUDGE` | `auto` | `zrb_init.py` | `auto` offers a turn when a moment is due and unsaid; `off` never does. |
-| `ZRB_NUDGE_FILE` | `~/.zrb/nudge.json` | both | The schedule file. |
-| `ZRB_NUDGE_SECONDS` | `60` | `zrb_init.py` | Seconds between looking at the file. Reading it costs nothing, so a due moment arrives within a minute. |
-| `ZRB_NUDGE_PROMPT` | `Before saying anything, check whether the user is at the desk … otherwise reply exactly {nothing_to_say}. Otherwise say this to the user in your own words, briefly.` | `zrb_init.py` | What the turn asks for, after the reminder itself. `{nothing_to_say}` is the one placeholder it reads (`…`); an empty value asks for nothing, so the reminder is the whole turn. |
+| `ZRB_NUDGE` | `auto` | zrb side | `auto` offers a turn when a moment is due and unsaid; `off` never does. |
+| `ZRB_NUDGE_FILE` | `~/.zrb/nudge.json` | zrb side + CLI | The schedule file. |
+| `ZRB_NUDGE_SECONDS` | `60` | zrb side | Seconds between looking at the file. Reading it costs nothing, so a due moment arrives within a minute. |
+| `ZRB_NUDGE_PROMPT` | the presence check below | zrb side | What the turn asks for, after the reminder itself. `{nothing_to_say}` is the one placeholder it reads (`…`); an empty value asks for nothing, so the reminder is the whole turn. |
 | `ZRB_NUDGE_PROFILE` | empty | `zrb-nudge install` | The profile to write, instead of the one this shell reads. |
+
+The shipped `ZRB_NUDGE_PROMPT` is, wrapped here for reading:
+
+```text
+Before saying anything, check whether the user is at the desk -- AvatarStatus answers it
+where zrb-avatar is loaded -- and if nobody is there reply exactly {nothing_to_say}, so
+nothing is said. Otherwise say this to the user in your own words, briefly.
+```
 
 ## What a nudge turn is
 
-A due moment becomes a user turn that says so:
+A due moment becomes a user turn that says so, wrapped here for reading:
 
 ```
 [nudge 12:00, not typed by the user] It is lunchtime and the user is still working.
-Before saying anything, check whether the user is at the desk — AvatarStatus answers it
-where zrb-avatar is loaded — and if nobody is there reply exactly … , so nothing is said.
+Before saying anything, check whether the user is at the desk -- AvatarStatus answers it
+where zrb-avatar is loaded -- and if nobody is there reply exactly …, so nothing is said.
 Otherwise say this to the user in your own words, briefly.
 ```
 
@@ -122,7 +131,7 @@ them only when someone is looking.
 | `zrb-nudge init-path` | Prints the `zrb_init.py` to add to `ZRB_INIT_SCRIPTS`, for a profile this command does not write. |
 | `zrb-nudge install [profile]` | Appends the export line to the profile, once, and says what it wrote. |
 | `zrb-nudge uninstall [profile]` | Removes that line and its marker, and nothing else. |
-| `zrb-nudge show` | The schedule file, the schedules in it, and what has been said today. |
+| `zrb-nudge show` | The schedule file, the schedules in it, and when each last spoke. |
 
 ## Develop
 
@@ -134,7 +143,12 @@ python test_ci.py       # the CI configuration is what keeps a secret out of a p
 
 | File | Role |
 | --- | --- |
-| `zrb_nudge/schedule.py` | The file: schedules, windows, the ledger of what has been said, and which moment is due. No zrb, no clock of its own. |
-| `zrb_nudge/zrb_init.py` | The zrb side, loaded through `ZRB_INIT_SCRIPTS`: `AddSchedule`, `RemoveSchedule`, and the trigger that reads the file. |
-| `zrb_nudge/__main__.py` | The `zrb-nudge` command. |
+| `zrb_nudge/config.py` | The settings prefix and the schedule file's path. |
+| `zrb_nudge/settings.py` | The settings read when zrb loads the package: the switch, the file, the interval, and the prompt. |
+| `zrb_nudge/schedule/` | The file itself: schedules, windows, the ledger of what has been said, which moment is due, and the edits that add or remove one. No zrb, no clock of its own. |
+| `zrb_nudge/tools.py` | `AddSchedule` and `RemoveSchedule`, the two tools that write the file. |
+| `zrb_nudge/trigger.py` | The trigger that reads the file and offers a turn. |
+| `zrb_nudge/zrb_init.py` | The zrb composition root, loaded through `ZRB_INIT_SCRIPTS`: it registers the tools and the trigger. |
+| `zrb_nudge/commands/` | The `zrb-nudge` commands: their dispatch, `install`/`uninstall`, and `show`. |
+| `zrb_nudge/__main__.py` | The `zrb-nudge` entry point. |
 | `test_nudge.py` | The checklist above, as assertions. |
