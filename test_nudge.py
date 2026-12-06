@@ -208,15 +208,16 @@ assert listing.index("daily") < listing.index("bed")  # in time order, whatever 
 # Her tools write that file and answer with what is in it now, so the model never has
 # to guess what it changed. This needs zrb, which everything above does without.
 import zrb_nudge.zrb_init as nudge  # noqa: E402
+from zrb_nudge import settings, trigger  # noqa: E402
 
 with tempfile.TemporaryDirectory() as folder:
-    saved_file, saved_prompt = nudge.FILE, nudge.PROMPT
-    nudge.FILE = Path(folder) / "nudge.json"
+    saved_file, saved_prompt = settings.FILE, settings.PROMPT
+    settings.FILE = Path(folder) / "nudge.json"
     try:
         answer = nudge.AddSchedule("12:00", "It is lunchtime and the user is still working.")
         assert answer.startswith("Added it-is-lunchtime-and.\n\nSchedules:\n- "), answer
         assert "at 12:00, daily, within 120 min" in answer
-        listed = schedule.load(nudge.FILE)
+        listed = schedule.load(settings.FILE)
         assert [(entry.id, entry.repeat) for entry in listed.schedules] == [
             ("it-is-lunchtime-and", "daily")
         ]
@@ -227,10 +228,10 @@ with tempfile.TemporaryDirectory() as folder:
         )
         refused = nudge.AddSchedule("23:00", "x", id="lunch")
         assert refused.startswith("Not added: there is already a schedule called lunch"), refused
-        assert len(schedule.load(nudge.FILE).schedules) == 2
+        assert len(schedule.load(settings.FILE).schedules) == 2
         # A time it cannot read is refused by name, and nothing is written.
         assert nudge.AddSchedule("noon", "x", id="noon").startswith("Not added: at must read like")
-        assert len(schedule.load(nudge.FILE).schedules) == 2
+        assert len(schedule.load(settings.FILE).schedules) == 2
         assert nudge.RemoveSchedule("  lunch  ") == (
             "Removed lunch (22:30, weekdays).\n\nSchedules:\n- "
             "it-is-lunchtime-and at 12:00, daily, within 120 min:"
@@ -238,63 +239,63 @@ with tempfile.TemporaryDirectory() as folder:
         )
         assert nudge.RemoveSchedule("lunch").startswith("Not removed: there is no schedule called lunch")
         # A file that is not ours is reported, not overwritten: it may hold somebody's work.
-        nudge.FILE.write_text("{oops", encoding="utf-8")
+        settings.FILE.write_text("{oops", encoding="utf-8")
         assert nudge.AddSchedule("12:00", "x").startswith("Not added: ")
         assert nudge.RemoveSchedule("x").startswith("Not removed: ")
-        assert nudge.FILE.read_text(encoding="utf-8") == "{oops"
+        assert settings.FILE.read_text(encoding="utf-8") == "{oops"
     finally:
-        nudge.FILE, nudge.PROMPT = saved_file, saved_prompt
+        settings.FILE, settings.PROMPT = saved_file, saved_prompt
 
 # What a due moment turns into: the reminder, then what to do with it. A prompt set to
 # nothing leaves the reminder alone, with no trailing space to trip over.
 with tempfile.TemporaryDirectory() as folder:
-    saved_file = nudge.FILE
-    nudge.FILE = Path(folder) / "nudge.json"
+    saved_file = settings.FILE
+    settings.FILE = Path(folder) / "nudge.json"
     try:
-        nudge.PROMPT = "Say this in your own words."
-        text = nudge._nudge_input(daily, clock(12)).text
+        settings.PROMPT = "Say this in your own words."
+        text = trigger.make_nudge_input(daily, clock(12)).text
         assert text == (
             "[nudge 12:00, not typed by the user] m Say this in your own words."
         ), text
         # {nothing_to_say} is the one placeholder it reads: a white label can name its own
         # silence, and the default one is the ellipsis zrb-avatar shows and does not speak.
-        nudge.PROMPT = "Nobody there? {nothing_to_say}. Else say it."
-        assert nudge._nudge_input(daily, clock(12)).text.endswith(
+        settings.PROMPT = "Nobody there? {nothing_to_say}. Else say it."
+        assert trigger.make_nudge_input(daily, clock(12)).text.endswith(
             "Nobody there? …. Else say it."
         )
         # The shipped instruction asks for the one thing a reminder cannot know by itself.
         if not os.environ.get(f"{schedule.prefix()}_NUDGE_PROMPT"):
             assert "at the desk" in saved_prompt, saved_prompt
             assert "{nothing_to_say}" in saved_prompt, saved_prompt
-        nudge.PROMPT = "   "
-        assert nudge._nudge_input(daily, clock(12)).text == (
+        settings.PROMPT = "   "
+        assert trigger.make_nudge_input(daily, clock(12)).text == (
             "[nudge 12:00, not typed by the user] m"
         )
-        assert nudge._nudge_input(daily, clock(12)).source.modality == "text"
+        assert trigger.make_nudge_input(daily, clock(12)).source.modality == "text"
     finally:
-        nudge.FILE, nudge.PROMPT = saved_file, saved_prompt
+        settings.FILE, settings.PROMPT = saved_file, saved_prompt
 
 
 async def _a_due_moment_is_offered():
     """The trigger, end to end: one look, one turn, and the moment written down first."""
     with tempfile.TemporaryDirectory() as folder:
-        saved = (nudge.FILE, nudge.SECONDS, nudge.NUDGE, nudge._now)
-        nudge.FILE = Path(folder) / "nudge.json"
-        nudge.SECONDS, nudge.NUDGE = 0.001, "auto"
-        nudge._now = lambda: clock(12, 30)
+        saved = (settings.FILE, settings.SECONDS, settings.NUDGE, trigger.get_now)
+        settings.FILE = Path(folder) / "nudge.json"
+        settings.SECONDS, settings.NUDGE = 0.001, "auto"
+        trigger.get_now = lambda: clock(12, 30)
         try:
-            nudge.PROMPT = "Say this in your own words."
-            schedule.save(nudge.FILE, schedule.Document([daily, bed]))
+            settings.PROMPT = "Say this in your own words."
+            schedule.save(settings.FILE, schedule.Document([daily, bed]))
             generator = nudge.nudge_watch()
             try:
                 turn = await asyncio.wait_for(anext(generator), timeout=10)
             finally:
                 await generator.aclose()
             # Written before the turn: an error, a restart or a second zrb cannot repeat it.
-            assert schedule.load(nudge.FILE).said == {"daily": "2026-11-09T12:00"}
-            assert schedule.pending(schedule.load(nudge.FILE), clock(12, 31)) is None
+            assert schedule.load(settings.FILE).said == {"daily": "2026-11-09T12:00"}
+            assert schedule.pending(schedule.load(settings.FILE), clock(12, 31)) is None
             # Off is off: the same file, the same moment, no turn at all.
-            nudge.NUDGE = "off"
+            settings.NUDGE = "off"
             silent = nudge.nudge_watch()
             try:
                 await asyncio.wait_for(anext(silent), timeout=1)
@@ -306,8 +307,8 @@ async def _a_due_moment_is_offered():
                 await silent.aclose()
             return turn
         finally:
-            nudge.FILE, nudge.SECONDS, nudge.NUDGE, nudge._now = saved
-            nudge.PROMPT = saved_prompt
+            settings.FILE, settings.SECONDS, settings.NUDGE, trigger.get_now = saved
+            settings.PROMPT = saved_prompt
 
 
 turn = asyncio.run(_a_due_moment_is_offered())
