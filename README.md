@@ -9,20 +9,31 @@ works in any `zrb chat`.
 
 ```sh
 pipx install zrb-nudge        # or: pip install zrb-nudge, next to zrb
-zrb-nudge install             # append the export line to your shell profile, once
+zrb-nudge install             # append the module line to your shell profile, once
 zrb chat
 ```
 
-`zrb-nudge install` appends this line to the profile your shell reads (`~/.zshrc` for
-zsh, `~/.bashrc` for bash, else `~/.profile`) and prints what it wrote:
+`zrb-nudge install` appends these two lines to the profile your shell reads (`~/.zshrc`
+for zsh, `~/.bashrc` for bash, else `~/.profile`) and prints what it wrote:
 
 ```sh
-export ZRB_INIT_SCRIPTS="$ZRB_INIT_SCRIPTS:/…/site-packages/zrb_nudge/zrb_init.py"
+# zrb-nudge: the nudge trigger and its tools, in every zrb chat
+export ZRB_INIT_MODULES="${ZRB_INIT_MODULES:+$ZRB_INIT_MODULES,}zrb_nudge.zrb_init"
 ```
 
-Open a new shell afterwards. `zrb-nudge uninstall` takes that line out again and
+Open a new shell afterwards. `zrb-nudge uninstall` takes those lines out again and
 leaves the rest of the file alone. The variable follows zrb's prefix (`ZRB` by
 default), so a white-labeled zrb gets its own name.
+
+zrb loads this package by module name now, not by the path of its `zrb_init.py`:
+the name has no path separator in it, and zrb imports the module instead of
+running a file and adding a directory to `sys.path`. `zrb-nudge init-path` is gone
+— it prints nothing and exits 2 with the line to write instead.
+
+Coming from a version that wrote `ZRB_INIT_SCRIPTS`: take that line out before
+`zrb-nudge install` writes the new one. `zrb-nudge uninstall` removes either form,
+and `install` refuses to write while the old line is still there, because the two
+together would load the package twice.
 
 ## Using it
 
@@ -128,10 +139,10 @@ them only when someone is looking.
 
 | Command | What it does |
 | --- | --- |
-| `zrb-nudge init-path` | Prints the `zrb_init.py` to add to `ZRB_INIT_SCRIPTS`, for a profile this command does not write. |
-| `zrb-nudge install [profile]` | Appends the export line to the profile, once, and says what it wrote. |
-| `zrb-nudge uninstall [profile]` | Removes that line and its marker, and nothing else. |
+| `zrb-nudge install [profile]` | Appends the module line and its marker to the profile, once, and says what it wrote. Refuses while the profile still loads the package by path. |
+| `zrb-nudge uninstall [profile]` | Removes the marker, the old path line and the module line, and nothing else. |
 | `zrb-nudge show` | The schedule file, the schedules in it, and when each last spoke. |
+| `zrb-nudge init-path` | Gone. It writes the warning to stderr and exits 2; write the module line instead. |
 
 ## Develop
 
@@ -148,7 +159,7 @@ python test_ci.py       # the CI configuration is what keeps a secret out of a p
 | `zrb_nudge/schedule/` | The file itself: schedules, windows, the ledger of what has been said, which moment is due, and the edits that add or remove one. No zrb, no clock of its own. |
 | `zrb_nudge/tools.py` | `AddSchedule` and `RemoveSchedule`, the two tools that write the file. |
 | `zrb_nudge/trigger.py` | The trigger that reads the file and offers a turn. |
-| `zrb_nudge/zrb_init.py` | The zrb composition root, loaded through `ZRB_INIT_SCRIPTS`: it registers the tools and the trigger. |
+| `zrb_nudge/zrb_init.py` | The zrb composition root, loaded through `ZRB_INIT_MODULES`: it registers the tools and the trigger. |
 | `zrb_nudge/commands/` | The `zrb-nudge` commands: their dispatch, `install`/`uninstall`, and `show`. |
 | `zrb_nudge/__main__.py` | The `zrb-nudge` entry point. |
 | `test_nudge.py` | The checklist above, as assertions. |

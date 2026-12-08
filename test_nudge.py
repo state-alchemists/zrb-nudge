@@ -6,9 +6,12 @@ writes its one line to a profile and takes it away again.
 """
 
 import asyncio
+import contextlib
 import datetime
+import io
 import json
 import os
+import sys
 import tempfile
 from pathlib import Path
 
@@ -320,30 +323,92 @@ assert turn.text == (
 assert nudge.nudge_watch in nudge.llm_chat.triggers
 
 
-# The command line's one job that writes: the export line is appended once, it says
-# what it wrote, and uninstall takes exactly that line away and nothing else.
+# The command line: `init-path` is gone, and the one job that writes appends the
+# module line once, says what it wrote, and takes it away again -- with the marker,
+# and with the old path line it replaces.
+PREFIX = schedule.prefix()
+INIT_MODULES = f"{PREFIX}_INIT_MODULES"
+MODULE_LINE = f'export {INIT_MODULES}="${{{INIT_MODULES}:+${INIT_MODULES},}}zrb_nudge.zrb_init"'
+# The old line as another install wrote it: the path belongs to a site-packages this
+# checkout never sees, which is why it is recognised by its tail rather than by name.
+OLD_VAR = f"{PREFIX}_INIT_SCRIPTS"
+OLD_PATH = "/x/site-packages/zrb_nudge/zrb_init.py"
+OLD_LINE = f'export {OLD_VAR}="${{{OLD_VAR}:{OLD_PATH}"'
+assert cli.export_line() == MODULE_LINE, cli.export_line()
+
+
+def ran(*arguments):
+    """What the command line did: its stdout, its stderr, and the status it raised."""
+    out, err = io.StringIO(), io.StringIO()
+    saved, argv = sys.argv, ["zrb-nudge", *arguments]
+    sys.argv = argv
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                cli.main()
+            except SystemExit as stop:
+                return out.getvalue(), err.getvalue(), stop.code
+    finally:
+        sys.argv = saved
+    return out.getvalue(), err.getvalue(), None
+
+
+# `init-path` writes nothing a shell line could capture, warns where the user will see
+# it, and exits 2 the way zrb-board refuses an argument it does not know.
+out, err, status = ran("init-path")
+assert status == 2 and out == "", (status, out)
+assert err == (
+    "zrb-nudge: `init-path` is gone. Load this package as an init module instead:\n"
+    f"  {MODULE_LINE}\n"
+), err
+
 with tempfile.TemporaryDirectory() as folder:
+    own = "# the user's own lines\nalias ll='ls -l'\n"
     profile = Path(folder) / "shellrc"
-    profile.write_text("# the user's own lines\nalias ll='ls -l'\n", encoding="utf-8")
-    cli.install(profile)
-    text = profile.read_text(encoding="utf-8")
-    assert text.startswith("# the user's own lines\nalias ll='ls -l'\n")
-    assert text.count(str(cli.INIT_SCRIPT)) == 1
-    assert cli.MARKER in text
-    assert text.endswith("\n")
+    profile.write_text(own, encoding="utf-8")
+    # install appends the marker and the module line, and says what it wrote.
+    out, err, status = ran("install", str(profile))
+    assert (status, err) == (None, ""), (status, err)
+    assert profile.read_text(encoding="utf-8") == f"{own}{cli.MARKER}\n{MODULE_LINE}\n"
+    assert MODULE_LINE in out, out
     # Running it again is not a second line.
-    cli.install(profile)
-    assert profile.read_text(encoding="utf-8").count(str(cli.INIT_SCRIPT)) == 1
-    # A line that only mentions the path in a comment is not a line that loads it.
+    out, err, status = ran("install", str(profile))
+    assert profile.read_text(encoding="utf-8").count(MODULE_LINE) == 1
+    assert "already loads" in out, out
+    # A profile whose last line has no newline does not get that line glued to ours.
+    bare = Path(folder) / "bare"
+    bare.write_text("export EDITOR=vi", encoding="utf-8")
+    ran("install", str(bare))
+    assert bare.read_text(encoding="utf-8") == f"export EDITOR=vi\n{cli.MARKER}\n{MODULE_LINE}\n"
+    # A profile that still loads the file by path is refused and left as it was: both
+    # lines together would load the package twice.
+    stale = Path(folder) / "stale"
+    stale.write_text(f"{OLD_LINE}\n", encoding="utf-8")
+    out, err, status = ran("install", str(stale))
+    assert out == "", out
+    assert status == f"{stale} still loads zrb-nudge by path. Run `zrb-nudge uninstall` first."
+    assert stale.read_text(encoding="utf-8") == f"{OLD_LINE}\n"
+    # uninstall takes the marker, the old path line and the module line with it.
+    mixed = Path(folder) / "mixed"
+    mixed.write_text(
+        f"alias ll='ls -l'\n{OLD_LINE}\n{cli.MARKER}\n{MODULE_LINE}\n", encoding="utf-8"
+    )
+    out, err, status = ran("uninstall", str(mixed))
+    assert (status, err) == (None, ""), (status, err)
+    assert mixed.read_text(encoding="utf-8") == "alias ll='ls -l'\n"
+    # A line that only mentions either form in a comment is not a line that loads it.
     commented = Path(folder) / "commented"
-    commented.write_text(f"# {cli.INIT_SCRIPT}\n", encoding="utf-8")
-    cli.install(commented)
-    assert commented.read_text(encoding="utf-8").count(str(cli.INIT_SCRIPT)) == 2
-    cli.uninstall(commented)
-    assert commented.read_text(encoding="utf-8") == f"# {cli.INIT_SCRIPT}\n"
-    cli.uninstall(profile)
-    assert profile.read_text(encoding="utf-8") == "# the user's own lines\nalias ll='ls -l'\n"
-    cli.uninstall(Path(folder) / "missing")
-    cli.uninstall(profile)  # nothing left to remove says so rather than failing
+    commented.write_text(f"# {OLD_PATH}\n# zrb_nudge.zrb_init\n", encoding="utf-8")
+    ran("install", str(commented))
+    assert commented.read_text(encoding="utf-8").endswith(f"{cli.MARKER}\n{MODULE_LINE}\n")
+    out, err, status = ran("uninstall", str(commented))
+    assert commented.read_text(encoding="utf-8") == f"# {OLD_PATH}\n# zrb_nudge.zrb_init\n"
+    # Uninstalling what is not there, and what is not ours, says so rather than failing.
+    ran("uninstall", Path(folder) / "missing")
+    out, err, status = ran("uninstall", commented)
+    assert (status, err) == (None, "") and "nothing changed" in out, (status, out, err)
+    # The profile that went in comes out as it was.
+    ran("uninstall", profile)
+    assert profile.read_text(encoding="utf-8") == own
 
 print("ok")

@@ -2,7 +2,7 @@
 
 from zrb_nudge.commands.cli import main
 from zrb_nudge.commands.install import (
-    INIT_SCRIPT,
+    INIT_MODULE,
     MARKER,
     export_line,
     install,
@@ -12,7 +12,7 @@ from zrb_nudge.commands.install import (
 from zrb_nudge.commands.show import show
 
 __all__ = [
-    "INIT_SCRIPT",
+    "INIT_MODULE",
     "MARKER",
     "export_line",
     "install",
