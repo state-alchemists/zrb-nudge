@@ -446,6 +446,14 @@ with tempfile.TemporaryDirectory() as folder:
     assert other.read_text(encoding="utf-8").endswith(f"{MODULE_LINE}\n")
     ran("uninstall", str(other))
     assert other.read_text(encoding="utf-8") == theirs
+    # Another white-labeled zrb's list is not this run's to touch.
+    elsewhere = Path(folder) / "elsewhere"
+    other_prefix = "ACME_INIT_MODULES" if PREFIX != "ACME" else "ZRB_INIT_MODULES"
+    foreign = f'export {other_prefix}="zrb_nudge.zrb_init"\n'
+    elsewhere.write_text(foreign, encoding="utf-8")
+    out, err, status = ran("uninstall", str(elsewhere))
+    assert elsewhere.read_text(encoding="utf-8") == foreign
+    assert "Removed" not in out, out
     # Uninstalling what is not there, and what is not ours, says so rather than failing.
     ran("uninstall", Path(folder) / "missing")
     out, err, status = ran("uninstall", commented)

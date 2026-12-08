@@ -65,7 +65,7 @@ def uninstall(profile: Path) -> None:
         print(f"Removed this package's line from {profile}. Open a new shell to be rid of it.")
     # A line that loads other modules too is the user's list, not one to drop whole:
     # leave it and name the entry to take out rather than delete the rest of it.
-    beside = [line for line in kept if _names_module(line)]
+    beside = [line for line in kept if _loads_here(line)]
     if beside:
         print(f"Still in {profile}, beside other modules:\n  {beside[0]}")
         print(f"Take {INIT_MODULE} out of that line to stop loading it.")
@@ -132,5 +132,5 @@ def _is_ours_to_remove(line: str) -> bool:
     return (
         line == MARKER
         or _is_old_line(line)
-        or (_names_module(line) and not _others_beside(line))
+        or (_loads_here(line) and not _others_beside(line))
     )
