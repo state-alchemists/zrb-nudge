@@ -494,6 +494,17 @@ with tempfile.TemporaryDirectory() as folder:
     out, err, status = ran("uninstall", str(elsewhere))
     assert elsewhere.read_text(encoding="utf-8") == foreign
     assert "Removed" not in out, out
+    # Nor is another prefix's old path line: install adds this prefix's line beside it
+    # rather than refusing, and uninstall does not rewrite what is not its own.
+    foreign_old = Path(folder) / "foreign-old"
+    other_scripts = other_prefix.replace("_INIT_MODULES", "_INIT_SCRIPTS")
+    foreign_line = f'export {other_scripts}="${{{other_scripts}:{OLD_PATH}"\n'
+    foreign_old.write_text(foreign_line, encoding="utf-8")
+    out, err, status = ran("install", str(foreign_old))
+    assert (status, err) == (None, ""), (status, err)
+    assert foreign_old.read_text(encoding="utf-8") == f"{foreign_line}{cli.MARKER}\n{MODULE_LINE}\n"
+    ran("uninstall", str(foreign_old))
+    assert foreign_old.read_text(encoding="utf-8") == foreign_line
     # Uninstalling what is not there, and what is not ours, says so rather than failing.
     ran("uninstall", Path(folder) / "missing")
     out, err, status = ran("uninstall", commented)

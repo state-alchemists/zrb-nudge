@@ -18,10 +18,6 @@ INIT_MODULE = "zrb_nudge.zrb_init"
 # `zrb_nudge.zrb_init_something` is not taken for ours.
 _ASSIGNS_MODULE = re.compile(r"^\s*(?:export\s+)?\w*_INIT_MODULES=")
 _MODULE_ELEMENT = re.compile(rf"(?<![\w.]){re.escape(INIT_MODULE)}(?![\w.])")
-_ASSIGNS_OLD = re.compile(r"^\s*(?:export\s+)?\w*_INIT_SCRIPTS=")
-# The assignment split off its value, so a line that carries other packages' paths too can
-# be rewritten with only this package's path taken out.
-_OLD_ASSIGNMENT = re.compile(r"^(\s*(?:export\s+)?\w*_INIT_SCRIPTS=)(.*)$")
 _OLD_PATH = re.compile(r"(?<![\w])zrb_nudge[\\/]zrb_init\.py(?![\w.])")
 # A dotted name that is not this package belongs to another module, so a list holding
 # one is the user's to edit. `$ZRB_INIT_MODULES` has no dot, so the expansion in the
@@ -130,10 +126,22 @@ def _has_line(text: str, is_it) -> bool:
     return any(is_it(line) for line in text.splitlines())
 
 
+def _old_variable() -> str:
+    """The variable the old path form of this package was written to, under this prefix."""
+    return f"{config.prefix()}_INIT_SCRIPTS"
+
+
 def _is_old_line(line: str) -> bool:
-    """A line that still loads this package as a file, which zrb would run twice."""
+    """A line that still loads this package as a file, which zrb would run twice.
+
+    Only this prefix's variable counts: another white-labeled zrb's old line is that
+    environment's to migrate, and refusing here would block the line this one needs.
+    """
+    assigns = re.match(
+        rf"^\s*(?:export\s+)?{re.escape(_old_variable())}=", line
+    ) is not None
     return (
-        _ASSIGNS_OLD.search(line) is not None
+        assigns
         and _OLD_PATH.search(line) is not None
         and not line.lstrip().startswith("#")
     )
@@ -197,7 +205,9 @@ def _without_our_path(line: str) -> str | None:
     comment riding on the value, a quote that never closes -- comes back unchanged, for
     the caller to leave alone and name.
     """
-    assignment = _OLD_ASSIGNMENT.match(line)
+    assignment = re.match(
+        rf"^(\s*(?:export\s+)?{re.escape(_old_variable())}=)(.*)$", line
+    )
     if assignment is None:
         return line
     value = assignment.group(2).strip()
