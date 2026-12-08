@@ -20,6 +20,10 @@ _ASSIGNS_MODULE = re.compile(r"^\s*(?:export\s+)?\w*_INIT_MODULES=")
 _MODULE_ELEMENT = re.compile(rf"(?<![\w.]){re.escape(INIT_MODULE)}(?![\w.])")
 _ASSIGNS_OLD = re.compile(r"^\s*(?:export\s+)?\w*_INIT_SCRIPTS=")
 _OLD_PATH = re.compile(r"(?<![\w])zrb_nudge[\\/]zrb_init\.py(?![\w.])")
+# A dotted name that is not this package belongs to another module, so a list holding
+# one is the user's to edit. `$ZRB_INIT_MODULES` has no dot, so the expansion in the
+# line install writes is not mistaken for one.
+_OTHER_MODULE = re.compile(r"(?<![\w.$])[A-Za-z_]\w*(?:\.\w+)+(?![\w])")
 MARKER = "# zrb-nudge: the nudge trigger and its tools, in every zrb chat"
 
 
@@ -33,7 +37,7 @@ def install(profile: Path) -> None:
     text = profile.read_text(encoding="utf-8") if profile.exists() else ""
     if _has_line(text, _is_old_line):
         sys.exit(f"{profile} still loads zrb-nudge by path. Run `zrb-nudge uninstall` first.")
-    if _has_line(text, _names_module):
+    if _has_line(text, _loads_here):
         print(f"{profile} already loads this package; nothing changed.")
         return
     ending = "" if not text or text.endswith("\n") else "\n"
@@ -111,6 +115,22 @@ def _names_module(line: str) -> bool:
     )
 
 
+def _loads_here(line: str) -> bool:
+    """A line that loads this package into the zrb running now, by its own prefix."""
+    variable = f"{config.prefix()}_INIT_MODULES"
+    assigns = re.match(rf"^\s*(?:export\s+)?{re.escape(variable)}=", line) is not None
+    return assigns and _names_module(line)
+
+
+def _others_beside(line: str) -> bool:
+    """Whether the line loads another module too, which is the user's list, not ours."""
+    return any(name != INIT_MODULE for name in _OTHER_MODULE.findall(line))
+
+
 def _is_ours_to_remove(line: str) -> bool:
-    """A line uninstall takes away whole: the marker, or the line install wrote."""
-    return line == MARKER or line == export_line() or _is_old_line(line)
+    """A line uninstall takes away whole: the marker, the old path line, or ours alone."""
+    return (
+        line == MARKER
+        or _is_old_line(line)
+        or (_names_module(line) and not _others_beside(line))
+    )

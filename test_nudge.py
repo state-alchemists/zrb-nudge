@@ -415,6 +415,17 @@ with tempfile.TemporaryDirectory() as folder:
     assert shared.read_text(encoding="utf-8") == combined
     assert status == 1, status  # it still loads, and says so rather than pretending
     assert "Take zrb_nudge.zrb_init out of that line" in out, out
+    # A hand-written line that loads only this package is ours: uninstall takes it away
+    # whole, whether or not it is spelled the way install spells it.
+    alone = Path(folder) / "alone"
+    handwritten = 'export ZRB_INIT_MODULES="zrb_nudge.zrb_init"\n'
+    alone.write_text(handwritten, encoding="utf-8")
+    out, err, status = ran("install", str(alone))
+    assert "already loads" in out, out
+    assert alone.read_text(encoding="utf-8") == handwritten
+    out, err, status = ran("uninstall", str(alone))
+    assert (status, err) == (None, ""), (status, err)
+    assert alone.read_text(encoding="utf-8") == "\n", repr(alone.read_text(encoding="utf-8"))
     # A module whose name merely starts with ours is somebody else's.
     dotted = Path(folder) / "dotted"
     theirs_too = 'export ZRB_INIT_MODULES="zrb_nudge.zrb_init_extra"\n'
