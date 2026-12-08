@@ -8,7 +8,8 @@ works in any `zrb chat`.
 ## Install
 
 ```sh
-pipx inject zrb zrb-nudge     # or: pip install zrb-nudge, in zrb's own environment
+pipx inject zrb zrb-nudge     # if zrb came from pipx
+# pip install zrb-nudge       # if zrb came from pip, in that same venv
 zrb-nudge install             # append the module line to your shell profile, once
 zrb chat
 ```
