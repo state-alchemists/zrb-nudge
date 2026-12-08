@@ -8,11 +8,16 @@ from pathlib import Path
 from zrb_nudge import config
 
 INIT_MODULE = "zrb_nudge.zrb_init"
-# What the old line named: this package's file, under whatever directory it was
-# installed in. Matched by its tail, because the line a pipx install wrote names a
-# site-packages path this checkout never sees. Read only to tell a profile that still
-# loads this package by path from one that has moved to the module, and to take it out.
-OLD_INIT_PATH = re.compile(r"zrb_nudge[\\/]zrb_init\.py")
+# The variable the old line assigned to, and the path it named: this package's file,
+# under whatever directory it was installed in. The path is matched by its tail,
+# because the line a pipx install wrote names a site-packages path this checkout never
+# sees. Both are read to tell a profile that still loads this package by path from one
+# that has moved to the module, and to take the old line out again.
+OLD_INIT_VARIABLE = "_INIT_SCRIPTS"
+_OLD_PATH = re.compile(r"(?<![\w])zrb_nudge[\\/]zrb_init\.py(?![\w])")
+# Our module as a whole name, so a line naming somebody else's `zrb_nudge.zrb_init_*`
+# is not mistaken for ours and deleted.
+_MODULE = re.compile(rf"(?<![\w.]){re.escape(INIT_MODULE)}(?![\w])")
 MARKER = "# zrb-nudge: the nudge trigger and its tools, in every zrb chat"
 
 
@@ -89,9 +94,17 @@ def _has_module_line(text: str) -> bool:
 
 def _is_old_line(line: str) -> bool:
     """A line that still loads this package as a file, which zrb would run twice."""
-    return OLD_INIT_PATH.search(line) is not None and not line.lstrip().startswith("#")
+    return (
+        OLD_INIT_VARIABLE in line
+        and _OLD_PATH.search(line) is not None
+        and not line.lstrip().startswith("#")
+    )
 
 
 def _is_module_line(line: str) -> bool:
-    """A line that names this package's module, whichever separator form it uses."""
-    return INIT_MODULE in line and not line.lstrip().startswith("#")
+    """A line that loads this package by module name, in either variable form."""
+    return (
+        "_INIT_MODULES" in line
+        and _MODULE.search(line) is not None
+        and not line.lstrip().startswith("#")
+    )

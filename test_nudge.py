@@ -403,6 +403,19 @@ with tempfile.TemporaryDirectory() as folder:
     assert commented.read_text(encoding="utf-8").endswith(f"{cli.MARKER}\n{MODULE_LINE}\n")
     out, err, status = ran("uninstall", str(commented))
     assert commented.read_text(encoding="utf-8") == f"# {OLD_PATH}\n# zrb_nudge.zrb_init\n"
+    # A line that merely looks like ours is somebody else's: it is neither a reason to
+    # refuse -- an `echo` naming the path loads nothing -- nor a line to delete.
+    theirs = (
+        f'export MY_INIT_MODULES="company.zrb_nudge.zrb_init_helpers"\n'
+        f'echo "Debug path: {OLD_PATH}"\n'
+    )
+    other = Path(folder) / "other"
+    other.write_text(theirs, encoding="utf-8")
+    out, err, status = ran("install", str(other))
+    assert (status, err) == (None, ""), (status, err)
+    assert other.read_text(encoding="utf-8").endswith(f"{MODULE_LINE}\n")
+    ran("uninstall", str(other))
+    assert other.read_text(encoding="utf-8") == theirs
     # Uninstalling what is not there, and what is not ours, says so rather than failing.
     ran("uninstall", Path(folder) / "missing")
     out, err, status = ran("uninstall", commented)
