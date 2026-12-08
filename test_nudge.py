@@ -415,6 +415,46 @@ with tempfile.TemporaryDirectory() as folder:
     assert shared.read_text(encoding="utf-8") == combined
     assert status == 1, status  # it still loads, and says so rather than pretending
     assert "Take zrb_nudge.zrb_init out of that line" in out, out
+    # An old path line shared with another package keeps that package's path: deleting the
+    # line whole would stop the other one loading too, so only our entry goes.
+    together = Path(folder) / "together"
+    their_path = "/opt/company/tasks.py"
+    shared_old = f'export {OLD_VAR}="${{{OLD_VAR}:{their_path}:{OLD_PATH}"\n'
+    together.write_text(shared_old, encoding="utf-8")
+    out, err, status = ran("uninstall", str(together))
+    assert (status, err) == (None, ""), (status, err)
+    assert together.read_text(encoding="utf-8") == (
+        f'export {OLD_VAR}="${{{OLD_VAR}:{their_path}"\n'
+    ), together.read_text(encoding="utf-8")
+    assert their_path in out, out
+    # The form a real install wrote: `$VAR:` then the paths, no braces.
+    proper = Path(folder) / "proper"
+    proper_line = "export " + OLD_VAR + '="$' + OLD_VAR + ":" + their_path + ":" + OLD_PATH + '"\n'
+    proper.write_text(proper_line, encoding="utf-8")
+    ran("uninstall", str(proper))
+    assert proper.read_text(encoding="utf-8") == (
+        "export " + OLD_VAR + '="$' + OLD_VAR + ":" + their_path + '"\n'
+    ), proper.read_text(encoding="utf-8")
+    # ... and with only this package's path after it, the line is nothing but itself.
+    alone_old = Path(folder) / "alone-old"
+    alone_old.write_text(
+        "export " + OLD_VAR + '="$' + OLD_VAR + ":" + OLD_PATH + '"\n', encoding="utf-8"
+    )
+    ran("uninstall", str(alone_old))
+    assert alone_old.read_text(encoding="utf-8") == "\n", repr(alone_old.read_text(encoding="utf-8"))
+    # When this package's path is all the line holds, the line goes whole.
+    only = Path(folder) / "only"
+    only.write_text(f"{OLD_LINE}\n", encoding="utf-8")
+    ran("uninstall", str(only))
+    assert only.read_text(encoding="utf-8") == "\n", repr(only.read_text(encoding="utf-8"))
+    # A line carrying a comment it cannot read past is left alone and named, not rewritten.
+    trailing = Path(folder) / "trailing"
+    with_comment = f'{OLD_LINE}  # the old install\n'
+    trailing.write_text(with_comment, encoding="utf-8")
+    out, err, status = ran("uninstall", str(trailing))
+    assert trailing.read_text(encoding="utf-8") == with_comment
+    assert status == 1, status
+    assert "by hand" in out, out
     # A hand-written line that loads only this package is ours: uninstall takes it away
     # whole, whether or not it is spelled the way install spells it.
     alone = Path(folder) / "alone"
