@@ -14,14 +14,12 @@ INIT_MODULE = "zrb_nudge.zrb_init"
 # delete a line that only mentions either -- an `echo`, a `printf` -- from somebody's
 # profile. The old value's directory is not known here, since the line a pipx install
 # wrote names a site-packages path this checkout never sees, so only its tail is read.
-_OURS_MODULE = re.compile(
-    rf"^\s*(?:export\s+)?\w*_INIT_MODULES=.*"
-    rf"(?<![\w.]){re.escape(INIT_MODULE)}(?![\w])"
-)
-_OURS_OLD = re.compile(
-    r"^\s*(?:export\s+)?\w*_INIT_SCRIPTS=.*"
-    r"(?<![\w])zrb_nudge[\\/]zrb_init\.py(?![\w])"
-)
+# The module is matched as a whole element, so a different module called
+# `zrb_nudge.zrb_init_something` is not taken for ours.
+_ASSIGNS_MODULE = re.compile(r"^\s*(?:export\s+)?\w*_INIT_MODULES=")
+_MODULE_ELEMENT = re.compile(rf"(?<![\w.]){re.escape(INIT_MODULE)}(?![\w.])")
+_ASSIGNS_OLD = re.compile(r"^\s*(?:export\s+)?\w*_INIT_SCRIPTS=")
+_OLD_PATH = re.compile(r"(?<![\w])zrb_nudge[\\/]zrb_init\.py(?![\w.])")
 MARKER = "# zrb-nudge: the nudge trigger and its tools, in every zrb chat"
 
 
@@ -33,9 +31,9 @@ def install(profile: Path) -> None:
             f"{config.prefix()}_INIT_MODULES to {INIT_MODULE} by hand"
         )
     text = profile.read_text(encoding="utf-8") if profile.exists() else ""
-    if _has_old_line(text):
+    if _has_line(text, _is_old_line):
         sys.exit(f"{profile} still loads zrb-nudge by path. Run `zrb-nudge uninstall` first.")
-    if _has_module_line(text):
+    if _has_line(text, _names_module):
         print(f"{profile} already loads this package; nothing changed.")
         return
     ending = "" if not text or text.endswith("\n") else "\n"
@@ -55,18 +53,21 @@ def uninstall(profile: Path) -> None:
         return
     text = profile.read_text(encoding="utf-8")
     lines = text.splitlines()
-    kept = [
-        line
-        for line in lines
-        if line != MARKER and not _is_old_line(line) and not _is_module_line(line)
-    ]
+    kept = [line for line in lines if not _is_ours_to_remove(line)]
+    if kept != lines:
+        profile.write_text(
+            "\n".join(kept) + ("\n" if text.endswith("\n") else ""), encoding="utf-8"
+        )
+        print(f"Removed this package's line from {profile}. Open a new shell to be rid of it.")
+    # A line that loads other modules too is the user's list, not one to drop whole:
+    # leave it and name the entry to take out rather than delete the rest of it.
+    beside = [line for line in kept if _names_module(line)]
+    if beside:
+        print(f"Still in {profile}, beside other modules:\n  {beside[0]}")
+        print(f"Take {INIT_MODULE} out of that line to stop loading it.")
+        sys.exit(1)  # it still loads, and only the user can edit their own list
     if kept == lines:
         print(f"{profile} does not load this package; nothing changed.")
-        return
-    profile.write_text(
-        "\n".join(kept) + ("\n" if text.endswith("\n") else ""), encoding="utf-8"
-    )
-    print(f"Removed this package's line from {profile}. Open a new shell to be rid of it.")
 
 
 def export_line() -> str:
@@ -88,19 +89,28 @@ def profile_path() -> Path:
     return Path.home() / ".profile"
 
 
-def _has_old_line(text: str) -> bool:
-    return any(_is_old_line(line) for line in text.splitlines())
-
-
-def _has_module_line(text: str) -> bool:
-    return any(_is_module_line(line) for line in text.splitlines())
+def _has_line(text: str, is_it) -> bool:
+    return any(is_it(line) for line in text.splitlines())
 
 
 def _is_old_line(line: str) -> bool:
     """A line that still loads this package as a file, which zrb would run twice."""
-    return _OURS_OLD.search(line) is not None and not line.lstrip().startswith("#")
+    return (
+        _ASSIGNS_OLD.search(line) is not None
+        and _OLD_PATH.search(line) is not None
+        and not line.lstrip().startswith("#")
+    )
 
 
-def _is_module_line(line: str) -> bool:
+def _names_module(line: str) -> bool:
     """A line that loads this package by module name, in either variable form."""
-    return _OURS_MODULE.search(line) is not None and not line.lstrip().startswith("#")
+    return (
+        _ASSIGNS_MODULE.search(line) is not None
+        and _MODULE_ELEMENT.search(line) is not None
+        and not line.lstrip().startswith("#")
+    )
+
+
+def _is_ours_to_remove(line: str) -> bool:
+    """A line uninstall takes away whole: the marker, or the line install wrote."""
+    return line == MARKER or line == export_line() or _is_old_line(line)

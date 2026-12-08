@@ -147,7 +147,7 @@ them only when someone is looking.
 | Command | What it does |
 | --- | --- |
 | `zrb-nudge install [profile]` | Appends the module line and its marker to the profile, once, and says what it wrote. Refuses while the profile still loads the package by path. |
-| `zrb-nudge uninstall [profile]` | Removes the marker, the old path line and the module line, and nothing else. |
+| `zrb-nudge uninstall [profile]` | Removes the marker, the old path line and the module line, and nothing else. A line that loads this package beside other modules is left as it is, and named, because dropping it would take the others with it. |
 | `zrb-nudge show` | The schedule file, the schedules in it, and when each last spoke. |
 | `zrb-nudge init-path` | Gone. It writes the warning to stderr and exits 2; write the module line instead. |
 

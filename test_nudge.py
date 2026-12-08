@@ -403,8 +403,26 @@ with tempfile.TemporaryDirectory() as folder:
     assert commented.read_text(encoding="utf-8").endswith(f"{cli.MARKER}\n{MODULE_LINE}\n")
     out, err, status = ran("uninstall", str(commented))
     assert commented.read_text(encoding="utf-8") == f"# {OLD_PATH}\n# zrb_nudge.zrb_init\n"
-    # A line that merely looks like ours is somebody else's: it is neither a reason to
-    # refuse -- an `echo` naming the path loads nothing -- nor a line to delete.
+    # A line that loads this package beside other modules is the user's list, not one
+    # to drop whole: uninstall leaves it and names the entry to take out.
+    shared = Path(folder) / "shared"
+    combined = 'export ZRB_INIT_MODULES="company.tasks,zrb_nudge.zrb_init"\n'
+    shared.write_text(combined, encoding="utf-8")
+    out, err, status = ran("install", str(shared))
+    assert "already loads" in out, out
+    assert shared.read_text(encoding="utf-8") == combined
+    out, err, status = ran("uninstall", str(shared))
+    assert shared.read_text(encoding="utf-8") == combined
+    assert status == 1, status  # it still loads, and says so rather than pretending
+    assert "Take zrb_nudge.zrb_init out of that line" in out, out
+    # A module whose name merely starts with ours is somebody else's.
+    dotted = Path(folder) / "dotted"
+    theirs_too = 'export ZRB_INIT_MODULES="zrb_nudge.zrb_init_extra"\n'
+    dotted.write_text(theirs_too, encoding="utf-8")
+    ran("install", str(dotted))
+    assert dotted.read_text(encoding="utf-8") == f"{theirs_too}{cli.MARKER}\n{MODULE_LINE}\n"
+    # Lines that only mention either form are somebody else's: no reason to refuse, and
+    # no line to delete.
     theirs = (
         'export MY_INIT_MODULES="company.zrb_nudge.zrb_init_helpers"\n'
         f'echo "Debug path: {OLD_PATH}"\n'
