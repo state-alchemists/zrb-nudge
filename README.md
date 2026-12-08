@@ -8,10 +8,17 @@ works in any `zrb chat`.
 ## Install
 
 ```sh
-pipx install zrb-nudge        # or: pip install zrb-nudge, next to zrb
+pipx inject zrb zrb-nudge     # or: pip install zrb-nudge, in zrb's own environment
 zrb-nudge install             # append the module line to your shell profile, once
 zrb chat
 ```
+
+zrb imports that module when it starts, so the package has to be importable by the
+zrb process itself — installed in the environment zrb runs from, not in a venv of
+its own. `pipx inject zrb zrb-nudge` puts it there beside zrb; `pipx install
+zrb-nudge` on its own does not, and zrb would say it cannot import
+`zrb_nudge.zrb_init`. (Before this version zrb ran the file by path, which worked
+from a separate environment.)
 
 `zrb-nudge install` appends these two lines to the profile your shell reads (`~/.zshrc`
 for zsh, `~/.bashrc` for bash, else `~/.profile`) and prints what it wrote:

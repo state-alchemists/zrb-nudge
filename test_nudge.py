@@ -406,8 +406,9 @@ with tempfile.TemporaryDirectory() as folder:
     # A line that merely looks like ours is somebody else's: it is neither a reason to
     # refuse -- an `echo` naming the path loads nothing -- nor a line to delete.
     theirs = (
-        f'export MY_INIT_MODULES="company.zrb_nudge.zrb_init_helpers"\n'
+        'export MY_INIT_MODULES="company.zrb_nudge.zrb_init_helpers"\n'
         f'echo "Debug path: {OLD_PATH}"\n'
+        'printf \'%s\\n\' "$ZRB_INIT_MODULES includes zrb_nudge.zrb_init"\n'
     )
     other = Path(folder) / "other"
     other.write_text(theirs, encoding="utf-8")
