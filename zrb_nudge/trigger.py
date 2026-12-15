@@ -45,7 +45,7 @@ async def watch_nudges():
 
 def make_nudge_input(entry: Schedule, start: datetime.datetime) -> TriggerInput:
     """The turn a due moment starts: the reminder, then what to do with it."""
-    text = f"[nudge {start:%H:%M}, not typed by the user] {entry.message}"
+    text = f"[SYSTEM NUDGE {start:%H:%M}, not typed by the user] {entry.message}"
     instruction = settings.PROMPT.replace(
         "{nothing_to_say}", settings.NOTHING_TO_SAY
     ).strip()
