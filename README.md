@@ -115,10 +115,12 @@ nothing is said. Otherwise say this to the user in your own words, briefly.
 
 ## What a nudge turn is
 
-A due moment becomes a user turn that says so, wrapped here for reading:
+A due moment becomes a user turn that says so, wrapped here for reading. The opening
+`[SYSTEM …]` is the marker zrb reads as "written by the system, not by the user", so the agent
+does not mistake the reminder for something the user typed:
 
 ```
-[nudge 12:00, not typed by the user] It is lunchtime and the user is still working.
+[SYSTEM NUDGE 12:00, not typed by the user] It is lunchtime and the user is still working.
 Before saying anything, check whether the user is at the desk -- AvatarStatus answers it
 where zrb-avatar is loaded -- and if nobody is there reply exactly …, so nothing is said.
 Otherwise say this to the user in your own words, briefly.

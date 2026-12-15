@@ -258,7 +258,7 @@ with tempfile.TemporaryDirectory() as folder:
         settings.PROMPT = "Say this in your own words."
         text = trigger.make_nudge_input(daily, clock(12)).text
         assert text == (
-            "[nudge 12:00, not typed by the user] m Say this in your own words."
+            "[SYSTEM NUDGE 12:00, not typed by the user] m Say this in your own words."
         ), text
         # {nothing_to_say} is the one placeholder it reads: a white label can name its own
         # silence, and the default one is the ellipsis zrb-avatar shows and does not speak.
@@ -272,7 +272,7 @@ with tempfile.TemporaryDirectory() as folder:
             assert "{nothing_to_say}" in saved_prompt, saved_prompt
         settings.PROMPT = "   "
         assert trigger.make_nudge_input(daily, clock(12)).text == (
-            "[nudge 12:00, not typed by the user] m"
+            "[SYSTEM NUDGE 12:00, not typed by the user] m"
         )
         assert trigger.make_nudge_input(daily, clock(12)).source.modality == "text"
     finally:
@@ -316,7 +316,7 @@ async def _a_due_moment_is_offered():
 
 turn = asyncio.run(_a_due_moment_is_offered())
 assert turn.text == (
-    "[nudge 12:00, not typed by the user] m Say this in your own words."
+    "[SYSTEM NUDGE 12:00, not typed by the user] m Say this in your own words."
 ), turn.text
 # The trigger is registered whatever the switch says, the way the avatar's sources are:
 # the switch is read when it runs, not when zrb starts.
