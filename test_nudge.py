@@ -1,6 +1,6 @@
 """The nudge file, the two tools that write it, and the trigger that reads it.
 
-Read as a checklist, the way zrb-avatar's tests are: what a schedule means, what has
+Read as a checklist, the way zrb's tests are: what a schedule means, what has
 been said, what happens when the file is hand-edited or broken, and that the CLI
 writes its one line to a profile and takes it away again.
 """
@@ -266,10 +266,12 @@ with tempfile.TemporaryDirectory() as folder:
         assert trigger.make_nudge_input(daily, clock(12)).text.endswith(
             "Nobody there? …. Else say it."
         )
-        # The shipped instruction asks for the one thing a reminder cannot know by itself.
+        # The shipped instruction asks for the one thing a reminder cannot know by itself:
+        # whether the moment still applies. It names no other package to ask.
         if not os.environ.get(f"{schedule.prefix()}_NUDGE_PROMPT"):
-            assert "at the desk" in saved_prompt, saved_prompt
+            assert "nothing to say" in saved_prompt, saved_prompt
             assert "{nothing_to_say}" in saved_prompt, saved_prompt
+            assert "Avatar" not in saved_prompt and "desk" not in saved_prompt, saved_prompt
         settings.PROMPT = "   "
         assert trigger.make_nudge_input(daily, clock(12)).text == (
             "[SYSTEM NUDGE 12:00, not typed by the user] m"
@@ -318,7 +320,7 @@ turn = asyncio.run(_a_due_moment_is_offered())
 assert turn.text == (
     "[SYSTEM NUDGE 12:00, not typed by the user] m Say this in your own words."
 ), turn.text
-# The trigger is registered whatever the switch says, the way the avatar's sources are:
+# The trigger is registered whatever the switch says, the way the zrb's sources are:
 # the switch is read when it runs, not when zrb starts.
 assert nudge.nudge_watch in nudge.llm_chat.triggers
 

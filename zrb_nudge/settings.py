@@ -10,9 +10,11 @@ from zrb_nudge import config
 
 NOTHING_TO_SAY = "…"
 DEFAULT_PROMPT = (
-    "Before saying anything, check whether the user is at the desk -- AvatarStatus answers it"
-    " where zrb-avatar is loaded -- and if nobody is there reply exactly {nothing_to_say}, so"
-    " nothing is said. Otherwise say this to the user in your own words, briefly."
+    "Say this to the user in your own words, briefly. If there is nothing to say -- the"
+    " reminder no longer applies, the conversation shows it already happened, or it would"
+    " tell the user something they already know -- reply exactly {nothing_to_say}, so"
+    " nothing is said. A lunch reminder for someone who has eaten is nothing to say; a"
+    " bedtime reminder for someone still awake is worth saying."
 )
 
 NUDGE = os.getenv(f"{config.prefix()}_NUDGE", "auto").strip().lower()  # auto | off

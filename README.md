@@ -102,15 +102,17 @@ zrb reads its own names.
 | `ZRB_NUDGE` | `auto` | zrb side | `auto` offers a turn when a moment is due and unsaid; `off` never does. |
 | `ZRB_NUDGE_FILE` | `~/.zrb/nudge.json` | zrb side + CLI | The schedule file. |
 | `ZRB_NUDGE_SECONDS` | `60` | zrb side | Seconds between looking at the file. Reading it costs nothing, so a due moment arrives within a minute. |
-| `ZRB_NUDGE_PROMPT` | the presence check below | zrb side | What the turn asks for, after the reminder itself. `{nothing_to_say}` is the one placeholder it reads (`…`); an empty value asks for nothing, so the reminder is the whole turn. |
+| `ZRB_NUDGE_PROMPT` | the reminder check below | zrb side | What the turn asks for, after the reminder itself. `{nothing_to_say}` is the one placeholder it reads (`…`); an empty value asks for nothing, so the reminder is the whole turn. |
 | `ZRB_NUDGE_PROFILE` | empty | `zrb-nudge install` | The profile to write, instead of the one this shell reads. |
 
 The shipped `ZRB_NUDGE_PROMPT` is, wrapped here for reading:
 
 ```text
-Before saying anything, check whether the user is at the desk -- AvatarStatus answers it
-where zrb-avatar is loaded -- and if nobody is there reply exactly {nothing_to_say}, so
-nothing is said. Otherwise say this to the user in your own words, briefly.
+Say this to the user in your own words, briefly. If there is nothing to say -- the reminder
+no longer applies, the conversation shows it already happened, or it would tell the user
+something they already know -- reply exactly {nothing_to_say}, so nothing is said. A lunch
+reminder for someone who has eaten is nothing to say; a bedtime reminder for someone still
+awake is worth saying.
 ```
 
 ## What a nudge turn is
@@ -121,18 +123,18 @@ does not mistake the reminder for something the user typed:
 
 ```
 [SYSTEM NUDGE 12:00, not typed by the user] It is lunchtime and the user is still working.
-Before saying anything, check whether the user is at the desk -- AvatarStatus answers it
-where zrb-avatar is loaded -- and if nobody is there reply exactly …, so nothing is said.
-Otherwise say this to the user in your own words, briefly.
+Say this to the user in your own words, briefly. If there is nothing to say -- the reminder
+no longer applies, the conversation shows it already happened, or it would tell the user
+something they already know -- reply exactly …, so nothing is said. A lunch reminder for
+someone who has eaten is nothing to say; a bedtime reminder for someone still awake is worth
+saying.
 ```
 
 - It is a normal turn: the model answers it with its tools, its memory and its rules.
-- **The presence check is the agent's, not this package's.** A reminder is worth saying
-  to somebody; whether somebody is there is a fact only a face can supply. Where
-  [zrb-avatar](https://github.com/state-alchemists/zrb-avatar) is loaded its `AvatarStatus`
-  (and the `face —` line in every turn) answers it, and its speech backend shows `…`
-  without speaking it. Where it is not, the model has nothing to check and simply says
-  the reminder.
+- **Whether the reminder still applies is the agent's judgment, not this package's.** A lunch
+  reminder is worth saying to someone who has not eaten; a bedtime reminder to someone still
+  awake. This package knows the moment arrived, not what the conversation already settled, so
+  the prompt asks the agent to read that and answer `…` when there is nothing to say.
 - A turn that starts while another is running is **queued behind it**, not dropped.
 - One moment per look, earliest first: three reminders due at once arrive as three
   turns a minute apart, not one wall of text.
@@ -141,11 +143,9 @@ Otherwise say this to the user in your own words, briefly.
 
 ## Independence
 
-Nothing here imports zrb-avatar, reads its files, or knows it exists; the two packages
-share a convention (`…` for "nothing to say") and a question, not a call. zrb-avatar's
-side of the bargain is presence: it knows whether someone is at the desk and answers
-`AvatarStatus`. So a chat with no face still gets its reminders, and a chat with one gets
-them only when someone is looking.
+Nothing here imports another package or reads another package's files. What it shares is a
+convention: `…` means "nothing to say", and a reply of `…` renders as silence rather than as
+a sentence. Everything else is the agent's, decided from the conversation it is already in.
 
 ## The command line
 
