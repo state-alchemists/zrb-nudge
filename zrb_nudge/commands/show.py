@@ -1,20 +1,17 @@
 """The `show` command."""
 
-import sys
-
 from zrb_nudge import config, schedule
+from zrb_nudge.commands import Refused
 
 
-def show() -> None:
+def show() -> str:
     """The schedule file, what is scheduled, and what has already been said."""
     path = config.nudge_file()
-    print(path)
     try:
         document = schedule.load_document(path)
     except ValueError as error:
-        sys.exit(str(error))
-    print(schedule.describe_schedules(document))
-    print(_said_line(document.said))
+        raise Refused(str(error)) from error
+    return f"{path}\n{schedule.describe_schedules(document)}\n{_said_line(document.said)}"
 
 
 def _said_line(said: dict[str, str]) -> str:

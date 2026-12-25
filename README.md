@@ -156,6 +156,17 @@ a sentence. Everything else is the agent's, decided from the conversation it is 
 | `zrb-nudge show` | The schedule file, the schedules in it, and when each last spoke. |
 | `zrb-nudge init-path` | Gone. It writes the warning to stderr and exits 2; write the module line instead. |
 
+The same three are tasks on zrb's own command line, and each returns the words its
+command prints, so zrb prints them:
+
+```sh
+zrb nudge show
+zrb nudge install [--profile ~/.zshrc]
+zrb nudge uninstall [--profile ~/.zshrc]
+```
+
+They come with the plugin, so they exist wherever `zrb_nudge.zrb_init` is loaded.
+
 ## Develop
 
 ```sh

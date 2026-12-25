@@ -322,7 +322,17 @@ assert turn.text == (
 ), turn.text
 # The trigger is registered whatever the switch says, the way the zrb's sources are:
 # the switch is read when it runs, not when zrb starts.
-assert nudge.nudge_watch in nudge.llm_chat.triggers
+from zrb.builtin import llm_chat as chat  # noqa: E402
+
+assert nudge.nudge_watch in chat.triggers
+
+# The same three commands are zrb tasks, reached as `zrb nudge <command>`, and their
+# action returns the words the command line prints rather than printing them itself.
+from zrb import cli as zrb_cli  # noqa: E402
+
+for command in ("show", "install", "uninstall"):
+    reached, _, _ = zrb_cli.extract_node(["nudge", command])
+    assert reached.name == command, reached
 
 
 # The command line: `init-path` is gone, and the one job that writes appends the
@@ -388,7 +398,10 @@ with tempfile.TemporaryDirectory() as folder:
     stale.write_text(f"{OLD_LINE}\n", encoding="utf-8")
     out, err, status = ran("install", str(stale))
     assert out == "", out
-    assert status == f"{stale} still loads zrb-nudge by path. Run `zrb-nudge uninstall` first."
+    assert (status, err.strip()) == (
+        1,
+        f"{stale} still loads zrb-nudge by path. Run `zrb-nudge uninstall` first.",
+    ), (status, out, err)
     assert stale.read_text(encoding="utf-8") == f"{OLD_LINE}\n"
     # uninstall takes the marker, the old path line and the module line with it.
     mixed = Path(folder) / "mixed"
@@ -416,7 +429,7 @@ with tempfile.TemporaryDirectory() as folder:
     out, err, status = ran("uninstall", str(shared))
     assert shared.read_text(encoding="utf-8") == combined
     assert status == 1, status  # it still loads, and says so rather than pretending
-    assert "Take zrb_nudge.zrb_init out of that line" in out, out
+    assert "Take zrb_nudge.zrb_init out of that line" in err, err
     # An old path line shared with another package keeps that package's path: deleting the
     # line whole would stop the other one loading too, so only our entry goes.
     together = Path(folder) / "together"
@@ -456,7 +469,7 @@ with tempfile.TemporaryDirectory() as folder:
     out, err, status = ran("uninstall", str(trailing))
     assert trailing.read_text(encoding="utf-8") == with_comment
     assert status == 1, status
-    assert "by hand" in out, out
+    assert "by hand" in err, err
     # A hand-written line that loads only this package is ours: uninstall takes it away
     # whole, whether or not it is spelled the way install spells it.
     alone = Path(folder) / "alone"
