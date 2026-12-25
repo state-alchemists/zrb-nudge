@@ -15,7 +15,8 @@ requires-python = ">=3.10"
 dependencies = []  # the file and the CLI are stdlib only; zrb_init.py runs inside zrb
 
 [project.optional-dependencies]
-zrb = ["zrb"]
+# 4.21.0 is the first release with zrb.plugin, which zrb_init.py now imports.
+zrb = ["zrb>=4.21.0"]
 
 [project.scripts]
 zrb-nudge = "zrb_nudge.__main__:main"

@@ -21,7 +21,9 @@ the `zrb-nudge` command the next line calls; without `--include-apps` the packag
 arrives and the command does not, so `zrb-nudge install` is not found. `pipx install
 zrb-nudge` on its own reaches neither zrb nor this, and zrb would say it cannot
 import `zrb_nudge.zrb_init`. (Before this version zrb ran the file by path, which
-worked from a separate environment.)
+worked from a separate environment.) The zrb side needs zrb 4.21.0 or newer, the first
+release with `zrb.plugin`; the `zrb` extra declares that floor (`pip install -e ".[zrb]"`
+in a checkout, `pipx inject zrb zrb-nudge` beside a newer zrb).
 
 `zrb-nudge install` appends these two lines to the profile your shell reads (`~/.zshrc`
 for zsh, `~/.bashrc` for bash, else `~/.profile`) and prints what it wrote:
