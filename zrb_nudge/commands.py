@@ -1,11 +1,25 @@
-"""The commands that add and remove the init-module line in a shell profile."""
+"""The `zrb-nudge` command line's commands.
+
+`install` and `uninstall` add and take away the init-module line in a shell profile;
+`show` prints the schedule file. A command returns what it has to say and raises
+`CommandError` for the one thing it cannot say by returning.
+"""
 
 import os
 import re
 from pathlib import Path
 
-from zrb_nudge import config
-from zrb_nudge.commands import Refused
+from zrb_nudge import config, schedule
+
+
+class CommandError(Exception):
+    """A command that will not do its job, and the sentence that says why.
+
+    A command returns what it has to say; this is the one thing it cannot say by
+    returning. The console script prints the sentence on stderr and exits 1, and
+    the zrb task fails with it, so both report a refusal the same way.
+    """
+
 
 INIT_MODULE = "zrb_nudge.zrb_init"
 # A line is ours when it assigns one of the two variables to this package, in the
@@ -29,13 +43,13 @@ MARKER = "# zrb-nudge: the nudge trigger and its tools, in every zrb chat"
 def install(profile: Path) -> str:
     """Append the export line to the profile, once: a second run says so and writes nothing."""
     if os.name == "nt":
-        raise Refused(
+        raise CommandError(
             "this writes a POSIX shell line; on Windows set "
             f"{config.prefix()}_INIT_MODULES to {INIT_MODULE} by hand"
         )
     text = profile.read_text(encoding="utf-8") if profile.exists() else ""
     if _has_line(text, _is_old_line):
-        raise Refused(
+        raise CommandError(
             f"{profile} still loads zrb-nudge by path. Run `zrb-nudge uninstall` first."
         )
     if _has_line(text, _loads_here):
@@ -94,14 +108,14 @@ def uninstall(profile: Path) -> str:
     if stuck:
         said.append(f"Left this line in {profile} alone:\n  {stuck[0]}")
         said.append("Take the zrb_nudge/zrb_init.py path out of it by hand to stop loading it.")
-        raise Refused("\n".join(said))  # it still loads, and only the user can edit their line
+        raise CommandError("\n".join(said))  # it still loads, and only the user can edit their line
     # A line that loads other modules too is the user's list, not one to drop whole:
     # leave it and name the entry to take out rather than delete the rest of it.
     beside = [line for line in kept if _loads_here(line)]
     if beside:
         said.append(f"Still in {profile}, beside other modules:\n  {beside[0]}")
         said.append(f"Take {INIT_MODULE} out of that line to stop loading it.")
-        raise Refused("\n".join(said))  # it still loads, and only the user can edit their list
+        raise CommandError("\n".join(said))  # it still loads, and only the user can edit their list
     if not (removed or trimmed):
         return f"{profile} does not load this package; nothing changed."
     return "\n".join(said)
@@ -124,6 +138,24 @@ def profile_path() -> Path:
     if "bash" in shell:
         return Path.home() / ".bashrc"
     return Path.home() / ".profile"
+
+
+def show() -> str:
+    """The schedule file, what is scheduled, and what has already been said."""
+    path = config.nudge_file()
+    try:
+        document = schedule.load_document(path)
+    except ValueError as error:
+        raise CommandError(str(error)) from error
+    return f"{path}\n{schedule.describe_schedules(document)}\n{_said_line(document.said)}"
+
+
+def _said_line(said: dict[str, str]) -> str:
+    if not said:
+        return "Nothing said yet."
+    return "Said: " + ", ".join(
+        f"{name} ({used})" for name, used in sorted(said.items())
+    )
 
 
 def _has_line(text: str, is_it) -> bool:

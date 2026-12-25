@@ -9,8 +9,7 @@ from pathlib import Path
 
 from zrb import AnyContext, Group, StrInput, Task, cli
 
-from zrb_nudge.commands.install import INIT_MODULE, install, profile_path, uninstall
-from zrb_nudge.commands.show import show
+from zrb_nudge.commands import INIT_MODULE, install, profile_path, show, uninstall
 
 GROUP_NAME = "nudge"
 

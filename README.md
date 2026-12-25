@@ -199,6 +199,7 @@ python test_ci.py       # the CI configuration is what keeps a secret out of a p
 | `zrb_nudge/tools.py` | `AddSchedule` and `RemoveSchedule`, the two tools that write the file. |
 | `zrb_nudge/trigger.py` | The trigger that reads the file and offers a turn. |
 | `zrb_nudge/zrb_init.py` | The zrb composition root, loaded through `ZRB_INIT_MODULES`: it registers the tools and the trigger. |
-| `zrb_nudge/commands/` | The `zrb-nudge` commands: their dispatch, `install`/`uninstall`, and `show`. |
-| `zrb_nudge/__main__.py` | The `zrb-nudge` entry point. |
+| `zrb_nudge/tasks.py` | The `nudge` group on zrb's command line: one task per command, each returning what its command returns. |
+| `zrb_nudge/commands.py` | The `zrb-nudge` commands, `install`, `uninstall` and `show`: what each one does, and the sentence a refusal carries. |
+| `zrb_nudge/__main__.py` | The `zrb-nudge` console script: the argument parse, the printing, and the exit codes. |
 | `test_nudge.py` | The checklist above, as assertions. |
