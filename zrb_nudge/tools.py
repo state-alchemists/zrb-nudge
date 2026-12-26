@@ -24,18 +24,21 @@ def AddSchedule(
     repeat: str = "daily",
     within: int = DEFAULT_WITHIN,
 ) -> str:
-    """Schedule a reminder: what to say, and when.
+    """Schedule a reminder: the situation to bring up, and when.
 
-    `at` is a time of day on the 24-hour clock, like "12:30". `message` is the situation
-    itself, written the way you would want to be reminded of it ("It is lunchtime and the
-    user is still working"), not the words to say: the turn says it in its own voice.
+    The reminder starts a turn of its own at that time, so `message` describes the moment,
+    not the words to say: the turn speaks in its own voice.
 
-    `within` is how many minutes after `at` the reminder is still worth saying, so a zrb
-    started late still says it; past that, the moment is gone and the next one is
-    tomorrow. `repeat` is `daily`, `weekdays` (Monday to Friday) or `once`; a `once`
-    reminder removes itself after it has been said, so use it for today's one thing.
-    Leave `id` empty to name it after its first words; a name makes RemoveSchedule and
-    the file readable.
+    Args:
+      at: Time of day on the 24-hour clock, like "12:30".
+      message: The situation, written the way you would want to be reminded of it, e.g.
+        "It is lunchtime and the user is still working".
+      id: A short name for RemoveSchedule and the file. Empty names it after the message's
+        first words.
+      repeat: `daily`, `weekdays` (Monday to Friday) or `once`. A `once` reminder removes
+        itself after it is said, so use it for today's one thing.
+      within: Minutes after `at` that the reminder is still worth saying, so a zrb started
+        late still says it. Past that the moment is gone until the next day.
     """
     try:
         return _add_schedule(settings.FILE, id, at, message, within, repeat)
@@ -44,10 +47,14 @@ def AddSchedule(
 
 
 def RemoveSchedule(id: str) -> str:
-    """Remove a scheduled reminder by its id, as AddSchedule or this tool's own answer
-    named it. The reminder stops at once: the trigger reads the file, so nothing waits
-    for a restart. Say what you removed in your own words when the user asked for it;
-    when you are only tidying up, nothing needs saying."""
+    """Remove a scheduled reminder. It stops at once; no restart is needed.
+
+    When the user asked for it, say in your own words what you removed; when you are only
+    tidying up, nothing needs saying.
+
+    Args:
+      id: The reminder's id, as AddSchedule or this tool's own reply named it.
+    """
     try:
         return _remove_schedule(settings.FILE, id)
     except (OSError, ValueError) as error:
