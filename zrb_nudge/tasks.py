@@ -69,6 +69,11 @@ def _profile_input() -> StrInput:
         "profile",
         description="The profile to write; the one this shell reads when left empty.",
         default="",
+        # Both are needed for the empty default to mean "this shell's profile": zrb prompts
+        # whenever `always_prompt` is left at its True default, and rejects the empty answer
+        # `allow_empty=False` forbids -- so `zrb nudge install` would ask, then refuse.
+        allow_empty=True,
+        always_prompt=False,
     )
 
 
