@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Annotated
+
+from pydantic import Field
 
 from zrb_nudge import settings
 from zrb_nudge.schedule import (
@@ -18,27 +21,53 @@ from zrb_nudge.schedule import (
 
 
 def AddSchedule(
-    at: str,
-    message: str,
-    id: str = "",
-    repeat: str = "daily",
-    within: int = DEFAULT_WITHIN,
+    at: Annotated[
+        str,
+        Field(description='Time of day on the 24-hour clock, e.g. "12:30".'),
+    ],
+    message: Annotated[
+        str,
+        Field(
+            description=(
+                "The situation, written the way you would want to be reminded of it, "
+                'e.g. "It is lunchtime and the user is still working".'
+            )
+        ),
+    ],
+    id: Annotated[
+        str,
+        Field(
+            description=(
+                "Short name for RemoveSchedule and the file; empty names it after the "
+                "message's first words."
+            )
+        ),
+    ] = "",
+    repeat: Annotated[
+        str,
+        Field(
+            description=(
+                "`daily`, `weekdays` (Monday to Friday) or `once`, which removes itself "
+                "after it is said; use `once` for today's one thing."
+            )
+        ),
+    ] = "daily",
+    within: Annotated[
+        int,
+        Field(
+            description=(
+                "Minutes after `at` the moment is still open, e.g. 90."
+            )
+        ),
+    ] = DEFAULT_WITHIN,
 ) -> str:
     """Schedule a reminder: the situation to bring up, and when.
 
-    The reminder starts a turn of its own at that time, so `message` describes the moment,
-    not the words to say: the turn speaks in its own voice.
+    A zrb that starts late still says it, as long as it starts inside the window
+    `within` sets; past that the moment is gone until the next day.
 
-    Args:
-      at: Time of day on the 24-hour clock, like "12:30".
-      message: The situation, written the way you would want to be reminded of it, e.g.
-        "It is lunchtime and the user is still working".
-      id: A short name for RemoveSchedule and the file. Empty names it after the message's
-        first words.
-      repeat: `daily`, `weekdays` (Monday to Friday) or `once`. A `once` reminder removes
-        itself after it is said, so use it for today's one thing.
-      within: Minutes after `at` that the reminder is still worth saying, so a zrb started
-        late still says it. Past that the moment is gone until the next day.
+    The reminder starts a turn of its own, so the message describes the moment,
+    not the words to say: the turn speaks in its own voice.
     """
     try:
         return _add_schedule(settings.FILE, id, at, message, within, repeat)
@@ -46,14 +75,21 @@ def AddSchedule(
         return f"Not added: {error}"
 
 
-def RemoveSchedule(id: str) -> str:
+def RemoveSchedule(
+    id: Annotated[
+        str,
+        Field(
+            description=(
+                "The reminder's id, as AddSchedule or this tool's own reply named it, "
+                'e.g. "lunch".'
+            )
+        ),
+    ],
+) -> str:
     """Remove a scheduled reminder. It stops at once; no restart is needed.
 
     When the user asked for it, say in your own words what you removed; when you are only
     tidying up, nothing needs saying.
-
-    Args:
-      id: The reminder's id, as AddSchedule or this tool's own reply named it.
     """
     try:
         return _remove_schedule(settings.FILE, id)
