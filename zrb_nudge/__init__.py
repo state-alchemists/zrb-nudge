@@ -8,8 +8,10 @@ console command and the schedule file work on their own.
 
 try:
     import zrb.plugin  # noqa: F401
-except ModuleNotFoundError:
+except ModuleNotFoundError as missing:
     # No zrb, or a zrb older than the facade: the console command still runs.
-    pass
+    # A failure inside zrb.plugin is not that case, and must not be swallowed.
+    if missing.name not in ("zrb", "zrb.plugin"):
+        raise
 else:
     from zrb_nudge import zrb_side  # noqa: F401
