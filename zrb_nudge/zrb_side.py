@@ -1,7 +1,7 @@
 """zrb-nudge's zrb side: the two file tools, the trigger that reads the file,
 and the three commands as tasks.
 
-    export ZRB_INIT_MODULES="${ZRB_INIT_MODULES:+$ZRB_INIT_MODULES,}zrb_nudge.zrb_init"
+    export ZRB_INIT_MODULES="${ZRB_INIT_MODULES:+$ZRB_INIT_MODULES,}zrb_nudge"
 
 Loading this registers AddSchedule, RemoveSchedule, the trigger and `zrb nudge`.
 Settings live in zrb_nudge/settings.py; the README is the user-facing reference.

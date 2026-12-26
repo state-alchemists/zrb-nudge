@@ -21,17 +21,22 @@ class CommandError(Exception):
     """
 
 
-INIT_MODULE = "zrb_nudge.zrb_init"
+INIT_MODULE = "zrb_nudge"
+# The module this package was before the package became the entry point itself. zrb
+# cannot import the name now -- there is no `zrb_init` module in it any more -- so
+# `uninstall` still finds a profile carrying it and `install` refuses to sit beside it.
+OLD_INIT_MODULE = "zrb_nudge.zrb_init"
 # A line is ours when it assigns one of the two variables to this package, in the
 # form `install` writes or the form it replaced: `export X_INIT_MODULES=...<module>`
 # or `export X_INIT_SCRIPTS=...<prefix>/zrb_nudge/zrb_init.py`. Anything looser would
 # delete a line that only mentions either -- an `echo`, a `printf` -- from somebody's
 # profile. The old value's directory is not known here, since the line a pipx install
 # wrote names a site-packages path this checkout never sees, so only its tail is read.
-# The module is matched as a whole element, so a different module called
-# `zrb_nudge.zrb_init_something` is not taken for ours.
+# Each module name is matched as a whole element, so `zrb_nudge.zrb_side` and a module
+# called `zrb_nudge_extra` are neither one taken for ours.
 _ASSIGNS_MODULE = re.compile(r"^\s*(?:export\s+)?\w*_INIT_MODULES=")
 _MODULE_ELEMENT = re.compile(rf"(?<![\w.]){re.escape(INIT_MODULE)}(?![\w.])")
+_OLD_MODULE_ELEMENT = re.compile(rf"(?<![\w.]){re.escape(OLD_INIT_MODULE)}(?![\w.])")
 _OLD_PATH = re.compile(r"(?<![\w])zrb_nudge[\\/]zrb_init\.py(?![\w.])")
 # A dotted name that is not this package belongs to another module, so a list holding
 # one is the user's to edit. `$ZRB_INIT_MODULES` has no dot, so the expansion in the
@@ -51,6 +56,11 @@ def install(profile: Path) -> str:
     if _has_line(text, _is_old_line):
         raise CommandError(
             f"{profile} still loads zrb-nudge by path. Run `zrb-nudge uninstall` first."
+        )
+    if _has_line(text, _is_old_module_line):
+        raise CommandError(
+            f"{profile} still loads zrb-nudge as {OLD_INIT_MODULE}, a module this release "
+            "no longer has. Run `zrb-nudge uninstall` first."
         )
     if _has_line(text, _loads_here):
         return f"{profile} already loads this package; nothing changed."
@@ -114,7 +124,7 @@ def uninstall(profile: Path) -> str:
     beside = [line for line in kept if _loads_here(line)]
     if beside:
         said.append(f"Still in {profile}, beside other modules:\n  {beside[0]}")
-        said.append(f"Take {INIT_MODULE} out of that line to stop loading it.")
+        said.append(f"Take {_our_entry(beside[0])} out of that line to stop loading it.")
         raise CommandError("\n".join(said))  # it still loads, and only the user can edit their list
     if not (removed or trimmed):
         return f"{profile} does not load this package; nothing changed."
@@ -183,13 +193,33 @@ def _is_old_line(line: str) -> bool:
     )
 
 
+def _is_old_module_line(line: str) -> bool:
+    """A line that loads this package under the module name an older release gave it.
+
+    Only this prefix's variable counts, for the reason the old path line is read that
+    way: another white-labeled zrb's list is that environment's to migrate, and
+    refusing here would block the line this one needs.
+    """
+    variable = f"{config.prefix()}_INIT_MODULES"
+    assigns = re.match(rf"^\s*(?:export\s+)?{re.escape(variable)}=", line) is not None
+    return (
+        assigns
+        and _OLD_MODULE_ELEMENT.search(line) is not None
+        and not line.lstrip().startswith("#")
+    )
+
+
 def _names_module(line: str) -> bool:
-    """A line that loads this package by module name, in either variable form."""
+    """A line that loads this package by module name, in either variable form.
+
+    The name it has now and the one an older release gave it both load this package, so
+    a profile written by that release is still this package's line to take away.
+    """
     return (
         _ASSIGNS_MODULE.search(line) is not None
         and _MODULE_ELEMENT.search(line) is not None
         and not line.lstrip().startswith("#")
-    )
+    ) or _is_old_module_line(line)
 
 
 def _loads_here(line: str) -> bool:
@@ -201,7 +231,13 @@ def _loads_here(line: str) -> bool:
 
 def _others_beside(line: str) -> bool:
     """Whether the line loads another module too, which is the user's list, not ours."""
-    return any(name != INIT_MODULE for name in _OTHER_MODULE.findall(line))
+    ours = (INIT_MODULE, OLD_INIT_MODULE)
+    return any(name not in ours for name in _OTHER_MODULE.findall(line))
+
+
+def _our_entry(line: str) -> str:
+    """This package's name on `line`: the one it has now, else the one it used to have."""
+    return INIT_MODULE if _MODULE_ELEMENT.search(line) else OLD_INIT_MODULE
 
 
 def _old_entries(value: str, variable: str) -> list[str]:

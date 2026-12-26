@@ -20,7 +20,7 @@ its own. `pipx inject --include-apps zrb zrb-nudge` puts it there beside zrb and
 the `zrb-nudge` command the next line calls; without `--include-apps` the package
 arrives and the command does not, so `zrb-nudge install` is not found. `pipx install
 zrb-nudge` on its own reaches neither zrb nor this, and zrb would say it cannot
-import `zrb_nudge.zrb_init`. (Before this version zrb ran the file by path, which
+import `zrb_nudge`. (Before this version zrb ran the file by path, which
 worked from a separate environment.) The zrb side needs zrb 4.21.0 or newer, the first
 release with `zrb.plugin`; the `zrb` extra declares that floor (`pip install -e ".[zrb]"`
 in a checkout, `pipx inject zrb zrb-nudge` beside a newer zrb).
@@ -31,7 +31,7 @@ for zsh, `~/.bashrc` for bash, else `~/.profile`) and prints what it wrote:
 
 ```sh
 # zrb-nudge: the nudge trigger and its tools, in every zrb chat
-export ZRB_INIT_MODULES="${ZRB_INIT_MODULES:+$ZRB_INIT_MODULES,}zrb_nudge.zrb_init"
+export ZRB_INIT_MODULES="${ZRB_INIT_MODULES:+$ZRB_INIT_MODULES,}zrb_nudge"
 ```
 
 Open a new shell afterwards; from then on the commands are zrb's own tasks — `zrb nudge
@@ -39,7 +39,7 @@ install`, `zrb nudge uninstall`, `zrb nudge show`. `uninstall` takes those lines
 leaves the rest of the file alone. The variable follows zrb's prefix (`ZRB` by
 default), so a white-labeled zrb gets its own name.
 
-zrb loads this package by module name now, not by the path of its `zrb_init.py`:
+zrb loads this package by module name now, not by the path of its `zrb_side.py`:
 the name has no path separator in it, and zrb imports the module instead of
 running a file and adding a directory to `sys.path`. `zrb-nudge init-path` is gone
 — it prints nothing and exits 2 with the line to write instead.
@@ -47,7 +47,9 @@ running a file and adding a directory to `sys.path`. `zrb-nudge init-path` is go
 Coming from a version that wrote `ZRB_INIT_SCRIPTS`: take that line out before
 `install` writes the new one. `uninstall` removes either form, and `install` refuses to
 write while the old line is still there, because the two together would load the package
-twice.
+twice. A version between the two wrote `ZRB_INIT_MODULES=…zrb_nudge.zrb_init`, a module
+this release no longer has: `uninstall` removes that line too, and `install` refuses
+beside it rather than write a second entry that would sit with a broken one.
 
 ## Using it
 
@@ -155,7 +157,7 @@ a sentence. Everything else is the agent's, decided from the conversation it is 
 
 The three commands are tasks on zrb's own command line. Each returns the words its command
 prints, so zrb prints them; they come with the plugin, so they exist wherever
-`zrb_nudge.zrb_init` is loaded.
+`zrb_nudge` is loaded.
 
 ```sh
 zrb nudge show
@@ -198,7 +200,7 @@ python test_ci.py       # the CI configuration is what keeps a secret out of a p
 | `zrb_nudge/schedule/` | The file itself: schedules, windows, the ledger of what has been said, which moment is due, and the edits that add or remove one. No zrb, no clock of its own. |
 | `zrb_nudge/tools.py` | `AddSchedule` and `RemoveSchedule`, the two tools that write the file. |
 | `zrb_nudge/trigger.py` | The trigger that reads the file and offers a turn. |
-| `zrb_nudge/zrb_init.py` | The zrb composition root, loaded through `ZRB_INIT_MODULES`: it registers the tools and the trigger. |
+| `zrb_nudge/zrb_side.py` | The zrb side, imported when the package is loaded through `ZRB_INIT_MODULES`: it registers the tools, the trigger and the tasks. |
 | `zrb_nudge/tasks.py` | The `nudge` group on zrb's command line: one task per command, each returning what its command returns. |
 | `zrb_nudge/commands.py` | The `zrb-nudge` commands, `install`, `uninstall` and `show`: what each one does, and the sentence a refusal carries. |
 | `zrb_nudge/__main__.py` | The `zrb-nudge` console script: the argument parse, the printing, and the exit codes. |
