@@ -1,23 +1,42 @@
-"""The commands that add and remove the init-module line in a shell profile."""
+"""The `zrb-nudge` command line's commands.
+
+`install` and `uninstall` add and take away the init-module line in a shell profile;
+`show` prints the schedule file. A command returns what it has to say and raises
+`CommandError` for the one thing it cannot say by returning.
+"""
 
 import os
 import re
-import sys
 from pathlib import Path
 
-from zrb_nudge import config
+from zrb_nudge import config, schedule
 
-INIT_MODULE = "zrb_nudge.zrb_init"
+
+class CommandError(Exception):
+    """A command that will not do its job, and the sentence that says why.
+
+    A command returns what it has to say; this is the one thing it cannot say by
+    returning. The console script prints the sentence on stderr and exits 1, and
+    the zrb task fails with it, so both report a refusal the same way.
+    """
+
+
+INIT_MODULE = "zrb_nudge"
+# The module this package was before the package became the entry point itself. zrb
+# cannot import the name now -- there is no `zrb_init` module in it any more -- so
+# `uninstall` still finds a profile carrying it and `install` refuses to sit beside it.
+OLD_INIT_MODULE = "zrb_nudge.zrb_init"
 # A line is ours when it assigns one of the two variables to this package, in the
 # form `install` writes or the form it replaced: `export X_INIT_MODULES=...<module>`
 # or `export X_INIT_SCRIPTS=...<prefix>/zrb_nudge/zrb_init.py`. Anything looser would
 # delete a line that only mentions either -- an `echo`, a `printf` -- from somebody's
 # profile. The old value's directory is not known here, since the line a pipx install
 # wrote names a site-packages path this checkout never sees, so only its tail is read.
-# The module is matched as a whole element, so a different module called
-# `zrb_nudge.zrb_init_something` is not taken for ours.
+# Each module name is matched as a whole element, so `zrb_nudge.zrb_side` and a module
+# called `zrb_nudge_extra` are neither one taken for ours.
 _ASSIGNS_MODULE = re.compile(r"^\s*(?:export\s+)?\w*_INIT_MODULES=")
 _MODULE_ELEMENT = re.compile(rf"(?<![\w.]){re.escape(INIT_MODULE)}(?![\w.])")
+_OLD_MODULE_ELEMENT = re.compile(rf"(?<![\w.]){re.escape(OLD_INIT_MODULE)}(?![\w.])")
 _OLD_PATH = re.compile(r"(?<![\w])zrb_nudge[\\/]zrb_init\.py(?![\w.])")
 # A dotted name that is not this package belongs to another module, so a list holding
 # one is the user's to edit. `$ZRB_INIT_MODULES` has no dot, so the expansion in the
@@ -26,30 +45,36 @@ _OTHER_MODULE = re.compile(r"(?<![\w.$])[A-Za-z_]\w*(?:\.\w+)+(?![\w])")
 MARKER = "# zrb-nudge: the nudge trigger and its tools, in every zrb chat"
 
 
-def install(profile: Path) -> None:
+def install(profile: Path) -> str:
     """Append the export line to the profile, once: a second run says so and writes nothing."""
     if os.name == "nt":
-        sys.exit(
+        raise CommandError(
             "this writes a POSIX shell line; on Windows set "
             f"{config.prefix()}_INIT_MODULES to {INIT_MODULE} by hand"
         )
     text = profile.read_text(encoding="utf-8") if profile.exists() else ""
     if _has_line(text, _is_old_line):
-        sys.exit(f"{profile} still loads zrb-nudge by path. Run `zrb-nudge uninstall` first.")
+        raise CommandError(
+            f"{profile} still loads zrb-nudge by path. Run `zrb-nudge uninstall` first."
+        )
+    if _has_line(text, _is_old_module_line):
+        raise CommandError(
+            f"{profile} still loads zrb-nudge as {OLD_INIT_MODULE}, a module this release "
+            "no longer has. Run `zrb-nudge uninstall` first."
+        )
     if _has_line(text, _loads_here):
-        print(f"{profile} already loads this package; nothing changed.")
-        return
+        return f"{profile} already loads this package; nothing changed."
     ending = "" if not text or text.endswith("\n") else "\n"
     profile.parent.mkdir(parents=True, exist_ok=True)
     profile.write_text(f"{text}{ending}{MARKER}\n{export_line()}\n", encoding="utf-8")
-    print(
+    return (
         f"Wrote to {profile}:\n  {export_line()}\n"
-        f"Open a new shell, or run: source {profile}"
+        f"Open a new shell, or run: source {profile}\n"
+        f"Schedules live in {config.nudge_file()}; `zrb-nudge show` reads it."
     )
-    print(f"Schedules live in {config.nudge_file()}; `zrb-nudge show` reads it.")
 
 
-def uninstall(profile: Path) -> None:
+def uninstall(profile: Path) -> str:
     """Remove the marker and either form of the line, leaving every other line.
 
     An old path line shared with another package keeps that package's paths: dropping the
@@ -58,8 +83,7 @@ def uninstall(profile: Path) -> None:
     is named.
     """
     if not profile.exists():
-        print(f"{profile} is not there; nothing to remove.")
-        return
+        return f"{profile} is not there; nothing to remove."
     text = profile.read_text(encoding="utf-8")
     lines = text.splitlines()
     kept: list[str] = []
@@ -81,26 +105,30 @@ def uninstall(profile: Path) -> None:
                 kept.append(without)
         else:
             kept.append(line)
+    said: list[str] = []
     if removed or trimmed:
         profile.write_text(
             "\n".join(kept) + ("\n" if text.endswith("\n") else ""), encoding="utf-8"
         )
-        print(f"Took this package out of {profile}. Open a new shell to be rid of it.")
+        said.append(f"Took this package out of {profile}. Open a new shell to be rid of it.")
     for line in trimmed:
-        print(f"Kept the rest of this line in {profile}, without this package's path:\n  {line}")
+        said.append(
+            f"Kept the rest of this line in {profile}, without this package's path:\n  {line}"
+        )
     if stuck:
-        print(f"Left this line in {profile} alone:\n  {stuck[0]}")
-        print("Take the zrb_nudge/zrb_init.py path out of it by hand to stop loading it.")
-        sys.exit(1)  # it still loads, and only the user can edit their own line
+        said.append(f"Left this line in {profile} alone:\n  {stuck[0]}")
+        said.append("Take the zrb_nudge/zrb_init.py path out of it by hand to stop loading it.")
+        raise CommandError("\n".join(said))  # it still loads, and only the user can edit their line
     # A line that loads other modules too is the user's list, not one to drop whole:
     # leave it and name the entry to take out rather than delete the rest of it.
     beside = [line for line in kept if _loads_here(line)]
     if beside:
-        print(f"Still in {profile}, beside other modules:\n  {beside[0]}")
-        print(f"Take {INIT_MODULE} out of that line to stop loading it.")
-        sys.exit(1)  # it still loads, and only the user can edit their own list
+        said.append(f"Still in {profile}, beside other modules:\n  {beside[0]}")
+        said.append(f"Take {_our_entry(beside[0])} out of that line to stop loading it.")
+        raise CommandError("\n".join(said))  # it still loads, and only the user can edit their list
     if not (removed or trimmed):
-        print(f"{profile} does not load this package; nothing changed.")
+        return f"{profile} does not load this package; nothing changed."
+    return "\n".join(said)
 
 
 def export_line() -> str:
@@ -120,6 +148,24 @@ def profile_path() -> Path:
     if "bash" in shell:
         return Path.home() / ".bashrc"
     return Path.home() / ".profile"
+
+
+def show() -> str:
+    """The schedule file, what is scheduled, and what has already been said."""
+    path = config.nudge_file()
+    try:
+        document = schedule.load_document(path)
+    except ValueError as error:
+        raise CommandError(str(error)) from error
+    return f"{path}\n{schedule.describe_schedules(document)}\n{_said_line(document.said)}"
+
+
+def _said_line(said: dict[str, str]) -> str:
+    if not said:
+        return "Nothing said yet."
+    return "Said: " + ", ".join(
+        f"{name} ({used})" for name, used in sorted(said.items())
+    )
 
 
 def _has_line(text: str, is_it) -> bool:
@@ -147,13 +193,33 @@ def _is_old_line(line: str) -> bool:
     )
 
 
+def _is_old_module_line(line: str) -> bool:
+    """A line that loads this package under the module name an older release gave it.
+
+    Only this prefix's variable counts, for the reason the old path line is read that
+    way: another white-labeled zrb's list is that environment's to migrate, and
+    refusing here would block the line this one needs.
+    """
+    variable = f"{config.prefix()}_INIT_MODULES"
+    assigns = re.match(rf"^\s*(?:export\s+)?{re.escape(variable)}=", line) is not None
+    return (
+        assigns
+        and _OLD_MODULE_ELEMENT.search(line) is not None
+        and not line.lstrip().startswith("#")
+    )
+
+
 def _names_module(line: str) -> bool:
-    """A line that loads this package by module name, in either variable form."""
+    """A line that loads this package by module name, in either variable form.
+
+    The name it has now and the one an older release gave it both load this package, so
+    a profile written by that release is still this package's line to take away.
+    """
     return (
         _ASSIGNS_MODULE.search(line) is not None
         and _MODULE_ELEMENT.search(line) is not None
         and not line.lstrip().startswith("#")
-    )
+    ) or _is_old_module_line(line)
 
 
 def _loads_here(line: str) -> bool:
@@ -165,7 +231,13 @@ def _loads_here(line: str) -> bool:
 
 def _others_beside(line: str) -> bool:
     """Whether the line loads another module too, which is the user's list, not ours."""
-    return any(name != INIT_MODULE for name in _OTHER_MODULE.findall(line))
+    ours = (INIT_MODULE, OLD_INIT_MODULE)
+    return any(name not in ours for name in _OTHER_MODULE.findall(line))
+
+
+def _our_entry(line: str) -> str:
+    """This package's name on `line`: the one it has now, else the one it used to have."""
+    return INIT_MODULE if _MODULE_ELEMENT.search(line) else OLD_INIT_MODULE
 
 
 def _old_entries(value: str, variable: str) -> list[str]:

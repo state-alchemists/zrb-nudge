@@ -6,7 +6,7 @@ import asyncio
 import datetime
 
 from zrb_nudge import settings
-from zrb_nudge.compat import InputProvenance, TriggerInput
+from zrb.plugin import InputProvenance, TriggerInput
 from zrb_nudge.schedule import (
     Schedule,
     find_pending_schedule,

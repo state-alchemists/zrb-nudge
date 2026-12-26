@@ -210,7 +210,7 @@ assert listing.index("daily") < listing.index("bed")  # in time order, whatever 
 
 # Her tools write that file and answer with what is in it now, so the model never has
 # to guess what it changed. This needs zrb, which everything above does without.
-import zrb_nudge.zrb_init as nudge  # noqa: E402
+import zrb_nudge.zrb_side as nudge  # noqa: E402
 from zrb_nudge import settings, trigger  # noqa: E402
 
 with tempfile.TemporaryDirectory() as folder:
@@ -322,7 +322,17 @@ assert turn.text == (
 ), turn.text
 # The trigger is registered whatever the switch says, the way the zrb's sources are:
 # the switch is read when it runs, not when zrb starts.
-assert nudge.nudge_watch in nudge.llm_chat.triggers
+from zrb.builtin import llm_chat as chat  # noqa: E402
+
+assert nudge.nudge_watch in chat.triggers
+
+# The same three commands are zrb tasks, reached as `zrb nudge <command>`, and their
+# action returns the words the command line prints rather than printing them itself.
+from zrb import cli as zrb_cli  # noqa: E402
+
+for command in ("show", "install", "uninstall"):
+    reached, _, _ = zrb_cli.extract_node(["nudge", command])
+    assert reached.name == command, reached
 
 
 # The command line: `init-path` is gone, and the one job that writes appends the
@@ -330,12 +340,17 @@ assert nudge.nudge_watch in nudge.llm_chat.triggers
 # and with the old path line it replaces.
 PREFIX = schedule.prefix()
 INIT_MODULES = f"{PREFIX}_INIT_MODULES"
-MODULE_LINE = f'export {INIT_MODULES}="${{{INIT_MODULES}:+${INIT_MODULES},}}zrb_nudge.zrb_init"'
+MODULE_LINE = f'export {INIT_MODULES}="${{{INIT_MODULES}:+${INIT_MODULES},}}zrb_nudge"'
 # The old line as another install wrote it: the path belongs to a site-packages this
 # checkout never sees, which is why it is recognised by its tail rather than by name.
 OLD_VAR = f"{PREFIX}_INIT_SCRIPTS"
 OLD_PATH = "/x/site-packages/zrb_nudge/zrb_init.py"
 OLD_LINE = f'export {OLD_VAR}="${{{OLD_VAR}:{OLD_PATH}"'
+# And the module name the release before this one wrote in its place: zrb cannot import
+# it any more, so it is a line to find and take away, not one to leave in a profile.
+OLD_MODULE_LINE = (
+    f'export {INIT_MODULES}="${{{INIT_MODULES}:+${INIT_MODULES},}}zrb_nudge.zrb_init"'
+)
 assert cli.export_line() == MODULE_LINE, cli.export_line()
 
 
@@ -388,7 +403,10 @@ with tempfile.TemporaryDirectory() as folder:
     stale.write_text(f"{OLD_LINE}\n", encoding="utf-8")
     out, err, status = ran("install", str(stale))
     assert out == "", out
-    assert status == f"{stale} still loads zrb-nudge by path. Run `zrb-nudge uninstall` first."
+    assert (status, err.strip()) == (
+        1,
+        f"{stale} still loads zrb-nudge by path. Run `zrb-nudge uninstall` first.",
+    ), (status, out, err)
     assert stale.read_text(encoding="utf-8") == f"{OLD_LINE}\n"
     # uninstall takes the marker, the old path line and the module line with it.
     mixed = Path(folder) / "mixed"
@@ -400,15 +418,15 @@ with tempfile.TemporaryDirectory() as folder:
     assert mixed.read_text(encoding="utf-8") == "alias ll='ls -l'\n"
     # A line that only mentions either form in a comment is not a line that loads it.
     commented = Path(folder) / "commented"
-    commented.write_text(f"# {OLD_PATH}\n# zrb_nudge.zrb_init\n", encoding="utf-8")
+    commented.write_text(f"# {OLD_PATH}\n# zrb_nudge\n", encoding="utf-8")
     ran("install", str(commented))
     assert commented.read_text(encoding="utf-8").endswith(f"{cli.MARKER}\n{MODULE_LINE}\n")
     out, err, status = ran("uninstall", str(commented))
-    assert commented.read_text(encoding="utf-8") == f"# {OLD_PATH}\n# zrb_nudge.zrb_init\n"
+    assert commented.read_text(encoding="utf-8") == f"# {OLD_PATH}\n# zrb_nudge\n"
     # A line that loads this package beside other modules is the user's list, not one
     # to drop whole: uninstall leaves it and names the entry to take out.
     shared = Path(folder) / "shared"
-    combined = 'export ZRB_INIT_MODULES="company.tasks,zrb_nudge.zrb_init"\n'
+    combined = 'export ZRB_INIT_MODULES="company.tasks,zrb_nudge"\n'
     shared.write_text(combined, encoding="utf-8")
     out, err, status = ran("install", str(shared))
     assert "already loads" in out, out
@@ -416,7 +434,7 @@ with tempfile.TemporaryDirectory() as folder:
     out, err, status = ran("uninstall", str(shared))
     assert shared.read_text(encoding="utf-8") == combined
     assert status == 1, status  # it still loads, and says so rather than pretending
-    assert "Take zrb_nudge.zrb_init out of that line" in out, out
+    assert "Take zrb_nudge out of that line" in err, err
     # An old path line shared with another package keeps that package's path: deleting the
     # line whole would stop the other one loading too, so only our entry goes.
     together = Path(folder) / "together"
@@ -456,11 +474,11 @@ with tempfile.TemporaryDirectory() as folder:
     out, err, status = ran("uninstall", str(trailing))
     assert trailing.read_text(encoding="utf-8") == with_comment
     assert status == 1, status
-    assert "by hand" in out, out
+    assert "by hand" in err, err
     # A hand-written line that loads only this package is ours: uninstall takes it away
     # whole, whether or not it is spelled the way install spells it.
     alone = Path(folder) / "alone"
-    handwritten = 'export ZRB_INIT_MODULES="zrb_nudge.zrb_init"\n'
+    handwritten = 'export ZRB_INIT_MODULES="zrb_nudge"\n'
     alone.write_text(handwritten, encoding="utf-8")
     out, err, status = ran("install", str(alone))
     assert "already loads" in out, out
@@ -470,16 +488,16 @@ with tempfile.TemporaryDirectory() as folder:
     assert alone.read_text(encoding="utf-8") == "\n", repr(alone.read_text(encoding="utf-8"))
     # A module whose name merely starts with ours is somebody else's.
     dotted = Path(folder) / "dotted"
-    theirs_too = 'export ZRB_INIT_MODULES="zrb_nudge.zrb_init_extra"\n'
+    theirs_too = 'export ZRB_INIT_MODULES="zrb_nudge_extra"\n'
     dotted.write_text(theirs_too, encoding="utf-8")
     ran("install", str(dotted))
     assert dotted.read_text(encoding="utf-8") == f"{theirs_too}{cli.MARKER}\n{MODULE_LINE}\n"
     # Lines that only mention either form are somebody else's: no reason to refuse, and
     # no line to delete.
     theirs = (
-        'export MY_INIT_MODULES="company.zrb_nudge.zrb_init_helpers"\n'
+        'export MY_INIT_MODULES="company.zrb_nudge_helpers"\n'
         f'echo "Debug path: {OLD_PATH}"\n'
-        'printf \'%s\\n\' "$ZRB_INIT_MODULES includes zrb_nudge.zrb_init"\n'
+        'printf \'%s\\n\' "$ZRB_INIT_MODULES includes zrb_nudge"\n'
     )
     other = Path(folder) / "other"
     other.write_text(theirs, encoding="utf-8")
@@ -491,7 +509,7 @@ with tempfile.TemporaryDirectory() as folder:
     # Another white-labeled zrb's list is not this run's to touch.
     elsewhere = Path(folder) / "elsewhere"
     other_prefix = "ACME_INIT_MODULES" if PREFIX != "ACME" else "ZRB_INIT_MODULES"
-    foreign = f'export {other_prefix}="zrb_nudge.zrb_init"\n'
+    foreign = f'export {other_prefix}="zrb_nudge"\n'
     elsewhere.write_text(foreign, encoding="utf-8")
     out, err, status = ran("uninstall", str(elsewhere))
     assert elsewhere.read_text(encoding="utf-8") == foreign
@@ -514,5 +532,27 @@ with tempfile.TemporaryDirectory() as folder:
     # The profile that went in comes out as it was.
     ran("uninstall", profile)
     assert profile.read_text(encoding="utf-8") == own
+    # A profile the release before this one wrote names the module this package used to
+    # be. zrb cannot import that name, so install refuses beside it rather than adding a
+    # second entry, and uninstall finds that line and takes it away.
+    older = Path(folder) / "older"
+    older.write_text(f"alias ll='ls -l'\n{OLD_MODULE_LINE}\n", encoding="utf-8")
+    out, err, status = ran("install", str(older))
+    assert out == "", out
+    assert status == 1, status
+    assert "zrb_nudge.zrb_init" in err and "uninstall" in err, err
+    assert older.read_text(encoding="utf-8") == f"alias ll='ls -l'\n{OLD_MODULE_LINE}\n"
+    out, err, status = ran("uninstall", str(older))
+    assert (status, err) == (None, ""), (status, err)
+    assert older.read_text(encoding="utf-8") == "alias ll='ls -l'\n"
+    # Beside another module it is the user's list, so it stays and the entry is named --
+    # the old name, because that is the one the line holds.
+    older_shared = 'export ZRB_INIT_MODULES="company.tasks,zrb_nudge.zrb_init"\n'
+    shared_old_module = Path(folder) / "shared-old-module"
+    shared_old_module.write_text(older_shared, encoding="utf-8")
+    out, err, status = ran("uninstall", str(shared_old_module))
+    assert (status, out) == (1, ""), (status, out)
+    assert "Take zrb_nudge.zrb_init out of that line" in err, err
+    assert shared_old_module.read_text(encoding="utf-8") == older_shared
 
 print("ok")
